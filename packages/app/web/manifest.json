@@ -1,11 +1,11 @@
 {
-    "name": "race_fueling_app",
-    "short_name": "race_fueling_app",
+    "name": "Bonk — Race Fueling Planner",
+    "short_name": "Bonk",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F5F3EE",
+    "theme_color": "#F5F3EE",
+    "description": "Race-day fueling plans for endurance athletes — carbs, fluids, caffeine, by the slot.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
