@@ -1,6 +1,6 @@
 name: race_fueling_app
 description: Flutter app for the Race Fueling Calculator (the "Bonk" planner UI).
-version: 0.1.0
+version: 1.0.0-beta.1
 publish_to: none
 resolution: workspace
 

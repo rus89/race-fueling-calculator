@@ -1352,4 +1352,29 @@ Phase F closed all six implementation tasks on `feat/v1.1-phase-f-assembly` (F1 
 
 13 commits net on `feat/v1.1-phase-f-assembly`. 326 app + 272 core + 279 cli = 877 tests total. `dart analyze` clean across the workspace. F4's integration test (`packages/app/integration_test/planner_flow_test.dart`) compiles cleanly but isn't runnable in this env (web-only platform target); it loads the seed plan, drives the carb target above the gut-tolerance ceiling, and asserts the validator warning surfaces in the Diagnostics rail.
 
+## 2026-05-14 — Beta cut + Cloudflare Pages plumbing
+
+Friends/family beta lands on Cloudflare Pages via the auto-issued `*.pages.dev` host. Custom-domain selection deferred — a parking-lot table lives in `docs/deployment/cloudflare-pages.md` for Milan to fill in (the previous session's domain shortlist didn't survive the handoff). On branch `chore/v1.0-beta-cloudflare-pages`.
+
+### What shipped
+
+- `packages/app/pubspec.yaml` bumped `0.1.0 → 1.0.0-beta.1`. `packages/cli` and `packages/core` stay at `1.1.0` (not the artifact being published).
+- `scripts/cloudflare-build.sh` — Cloudflare Pages build entrypoint. Clones Flutter stable (cached on the build image after the first run), `flutter pub get`, `flutter build web --release` against `packages/app`. Single shell script keeps the dashboard command short (`bash scripts/cloudflare-build.sh`) and the Flutter channel parameterizable via `FLUTTER_CHANNEL`.
+- `packages/app/web/_redirects` — `/*    /index.html   200` SPA catch-all so Flutter client routes survive a hard refresh on Cloudflare.
+- `packages/app/web/_headers` — split into a global hygiene block (X-Content-Type-Options nosniff, X-Frame-Options SAMEORIGIN — not DENY, so Cloudflare's own preview UI keeps working — Referrer-Policy strict-origin-when-cross-origin, Permissions-Policy locked down, HSTS preload), long-lived `max-age=31536000, immutable` for hashed assets (`/assets/*`, `/canvaskit/*`, `/icons/*`, `main.dart.js`, `flutter.js`), and `max-age=0, must-revalidate` for entry points (`index.html`, `manifest.json`, `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json`). Flutter copies anything under `web/` into `build/web/` verbatim, so both files land where Cloudflare looks.
+- `packages/app/web/index.html` + `packages/app/web/manifest.json` — replaced the Flutter scaffold strings with real ones (`<title>Bonk — Race Fueling Planner</title>`, real description, `apple-mobile-web-app-title: "Bonk"`, manifest `name`/`short_name`/`description`, `theme_color`/`background_color` aligned to `BonkTokens.bg = #F5F3EE`). The internal Dart package name `race_fueling_app` is intentionally untouched — ~50 import sites + tests + IDE module files depend on it; renaming the Dart package is a v1.2 chore, not beta-1 plumbing.
+- `docs/deployment/cloudflare-pages.md` — connection runbook (build command, output dir `packages/app/build/web`, branch policy), domain parking-lot table with the `TODO (Milan)` placeholder for the previous session's shortlist, rollback note, and an explicit "intentionally deferred" section (CSP, GH-Actions Direct Upload, custom 404, service-worker strategy).
+
+### Verification
+
+- `flutter build web --release` succeeds (`✓ Built build/web`, 24.6s compile). `_redirects` + `_headers` + the rebranded `index.html` and `manifest.json` all confirmed in the build output.
+- `flutter test` 326/326 in `packages/app`. `dart analyze .` from repo root reports `No issues found!`. CLI and core unchanged this branch.
+
+### What's deferred
+
+- **Custom domain shortlist** — pending paste from Milan into `docs/deployment/cloudflare-pages.md`. I lost the session-1 suggestions during the handoff and won't fabricate them.
+- **Content-Security-Policy** — Flutter web's inline scripts + WASM + CanvasKit make a wrong CSP a silent app-breaker. Skipped intentionally; will land alongside the analytics decision and renderer pick.
+- **Dart package rename `race_fueling_app → bonk`** — out of scope for the beta plumbing; would touch ~50 import sites.
+- **GitHub Actions Direct Upload via Wrangler** — the Cloudflare Git integration is sufficient for beta cadence. Documented as the fallback if Flutter SDK install on the build image goes flaky.
+
 
