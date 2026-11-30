@@ -1427,3 +1427,11 @@ Both runs use the same 90 km, 4 h 30 min seed kit and 75 g/hr trained tolerance,
 At 80 g/hr, the solid-stock flag now names PF 30 at 03:30. At 60 g/hr, Clif Bloks now runs out at 01:30, and the Maurten CAF flag clears. Both still show the SiS stock flag at 04:00 and a carb-source ratio advisory. The plan now surfaces nine interval-overage advisories at 80 g/hr and five at 60 g/hr. These compare individual intervals with their targets, while the gut check uses the rolling hour.
 
 The CLI and rebuilt Chrome preview agreed on both schedules, peaks, and warning counts. Chrome reported zero exceptions or failed local assets. Workspace and Flutter analysis were clean. All 263 core, 267 CLI, and 310 Flutter tests passed, and the Dart branch review passed. The release build reported the existing Cupertino icon-font warning.
+
+## 2026-11-30 — Release A drink strip and refill display
+
+Flutter groups planned sip windows by mix above the solid-fuel and aid-stop timeline. Each window shows its credited portion, carbs, and average sip rate over that window. The built-in mix volumes support mL/hr, and custom mixes without a volume use servings/hr. Pickup times come from the aid-station schedule, including pickups with no later sip window. For example, an 01:23 pickup can supply the 01:30–01:45 window.
+
+The CLI gives drinks and pickups their own sections and prints the engine’s running carb total on each solid event. For Andalucía Stage 3, every event total matched both the engine and an independent sum of solid carbs and accrued sips. The 80 g/hr target delivered 362 g across nine solid actions and five sip windows. The 60 g/hr target delivered 269.5 g across five solid actions and five sip windows. Both runs showed the SiS pickups at 01:30 and 03:00.
+
+Workspace and Flutter analysis were clean. All 269 core, 273 CLI, and 315 Flutter tests passed. The Dart branch review passed. Chrome verified both targets in the rebuilt loopback preview, including the live target change, bottle windows, sip rates, pickups, and solid actions. The preview reported no browser exceptions or failed local assets. The web build still reports the Cupertino icon-font warning.

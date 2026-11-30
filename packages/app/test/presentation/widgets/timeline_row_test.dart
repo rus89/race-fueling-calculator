@@ -1,5 +1,5 @@
 // ABOUTME: Tests visible instructions and accessibility for fueling timeline rows.
-// ABOUTME: Covers solid fuel, sip amounts, and aid-station refill cues.
+// ABOUTME: Covers solid fuel portions and aid-station refill cues.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:race_fueling_app/domain/domain.dart';
@@ -88,38 +88,6 @@ void main() {
 
     expect(find.text('25 g carbs'), findsOneWidget);
     expect(find.textContaining('caffeine'), findsNothing);
-  });
-
-  testWidgets('a sip window wraps on a small screen at 200% text scale', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    const bottle = BottleSegment(
-      startTime: Duration(hours: 1),
-      endTime: Duration(hours: 2),
-      portion: 1,
-      carbs: 40,
-    );
-    final drink = DrinkPlan(
-      productId: 'test-drink',
-      productName: 'Maurten Drink Mix 160',
-      bottles: [bottle],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: Scaffold(body: TimelineRow.sip(drink, bottle)),
-        ),
-      ),
-    );
-
-    expect(find.text('01:00\nto 02:00'), findsOneWidget);
-    expect(find.text('Sip Maurten Drink Mix 160'), findsOneWidget);
-    expect(find.text('1 serving · 40 g carbs'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('aid stops show how many refill items to collect', (

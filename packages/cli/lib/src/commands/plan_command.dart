@@ -752,7 +752,7 @@ class _PlanGenerateCommand extends Command<void> {
       final useColor = resolveColorMode(
         noColorFlag: results['no-color'] as bool,
       );
-      stdout.write(formatPlanTable(plan, useColor: useColor));
+      stdout.write(formatPlanTable(plan, useColor: useColor, products: all));
       stdout.write(formatSummaryBlock(plan, useColor: useColor));
     });
   }

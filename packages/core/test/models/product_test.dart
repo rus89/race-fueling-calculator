@@ -4,6 +4,46 @@ import 'package:test/test.dart';
 import 'package:race_fueling_core/src/models/product.dart';
 
 void main() {
+  group('serving volume', () {
+    final drink = Product(
+      id: 'mix',
+      name: 'Test Mix',
+      type: ProductType.liquid,
+      carbsPerServing: 40,
+      sipMinutes: 60,
+      servingVolumeMl: 500,
+    );
+
+    test('round-trips through JSON and is optional in existing products', () {
+      final json = drink.toJson();
+      expect(Product.fromJson(json), drink);
+      expect(
+        Product.fromJson(json..remove('servingVolumeMl')).servingVolumeMl,
+        isNull,
+      );
+    });
+
+    test('copyWith preserves the volume and can update it', () {
+      expect(drink.copyWith(name: 'Renamed Mix').servingVolumeMl, 500);
+      expect(drink.copyWith(servingVolumeMl: 350).servingVolumeMl, 350);
+    });
+
+    test(
+      'rejects non-positive and non-finite volumes at the JSON boundary',
+      () {
+        for (final volume in [0.0, -1.0, double.infinity, double.nan]) {
+          expect(
+            () => Product.fromJson({
+              ...drink.toJson(),
+              'servingVolumeMl': volume,
+            }),
+            throwsArgumentError,
+          );
+        }
+      },
+    );
+  });
+
   group('Product', () {
     test('creates with required fields only, defaults applied', () {
       final product = Product(

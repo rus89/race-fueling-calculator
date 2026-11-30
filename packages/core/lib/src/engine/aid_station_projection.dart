@@ -18,3 +18,29 @@ int? projectAidStationMin(
   if (totalKm == null || totalKm <= 0) return null;
   return ((km / totalKm) * durationMin).round();
 }
+
+/// Projects the scheduled stops in elapsed order, with their setup numbers.
+List<({int number, Duration time, List<String> refill})> projectAidStops(
+  RaceConfig config,
+) {
+  final stops = <({int number, Duration time, List<String> refill})>[];
+  final durationMin = config.duration.inMinutes;
+  for (final (index, station) in config.aidStations.indexed) {
+    final minute = projectAidStationMin(
+      station,
+      totalKm: config.distanceKm,
+      durationMin: durationMin,
+    );
+    if (minute != null && minute > 0 && minute <= durationMin) {
+      stops.add((
+        number: index + 1,
+        time: Duration(minutes: minute),
+        refill: station.refill,
+      ));
+    }
+  }
+  return stops..sort((a, b) {
+    final byTime = a.time.compareTo(b.time);
+    return byTime == 0 ? a.number.compareTo(b.number) : byTime;
+  });
+}

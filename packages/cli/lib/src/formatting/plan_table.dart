@@ -5,14 +5,41 @@ import 'color.dart';
 
 const _separatorWidth = 3;
 
-String formatPlanTable(FuelingPlan plan, {required bool useColor}) {
+String formatPlanTable(
+  FuelingPlan plan, {
+  required bool useColor,
+  Iterable<Product> products = const [],
+}) {
   final buf = StringBuffer();
+  final stations = projectAidStops(plan.raceConfig);
+  final productNames = {
+    for (final event in plan.events) event.productId: event.productName,
+    for (final drink in plan.drinks) drink.productId: drink.productName,
+    for (final product in products) product.id: product.name,
+  };
+  if (plan.drinks.isNotEmpty) {
+    buf.writeln(bold('DRINKS', enabled: useColor));
+  }
   for (final drink in plan.drinks) {
     buf.writeln('Sip ${drink.productName}');
     for (final bottle in drink.bottles) {
       buf.writeln(
-        '  ${_formatDuration(bottle.startTime)}–${_formatDuration(bottle.endTime)}: '
-        '${_number(bottle.portion)} serving, ${_number(bottle.carbs)}g carbs',
+        '  ${formatElapsedClock(bottle.startTime)}–${formatElapsedClock(bottle.endTime)} · '
+        '${_number(bottle.portion)} serving, ${_number(bottle.carbs)}g carbs · '
+        '${formatDrinkSipRate(drink, bottle)}',
+      );
+    }
+    buf.writeln();
+  }
+
+  final refills = stations.where((stop) => stop.refill.isNotEmpty);
+  if (refills.isNotEmpty) {
+    buf.writeln(bold('REFILLS', enabled: useColor));
+    for (final stop in refills) {
+      final names = stop.refill.map((id) => productNames[id] ?? id).join(', ');
+      buf.writeln(
+        '  ${formatElapsedClock(stop.time)} (+${stop.time.inMinutes}min) '
+        '· Aid ${stop.number} · $names',
       );
     }
     buf.writeln();
@@ -33,32 +60,18 @@ String formatPlanTable(FuelingPlan plan, {required bool useColor}) {
   buf.writeln(_row(headers, widths, useColor: useColor, bolded: true));
   buf.writeln((useColor ? '─' : '-') * totalWidth);
 
-  final stations = <({Duration time, AidStation station})>[];
-  for (final station in plan.raceConfig.aidStations) {
-    final minute = projectAidStationMin(
-      station,
-      totalKm: plan.raceConfig.distanceKm,
-      durationMin: plan.raceConfig.duration.inMinutes,
-    );
-    if (minute != null &&
-        minute >= 0 &&
-        minute <= plan.raceConfig.duration.inMinutes) {
-      stations.add((time: Duration(minutes: minute), station: station));
-    }
-  }
-  stations.sort((a, b) => a.time.compareTo(b.time));
   var stationIndex = 0;
   for (final event in plan.events) {
     while (stationIndex < stations.length &&
         stations[stationIndex].time <= event.time) {
       final stop = stations[stationIndex++];
-      buf.writeln(_aidStationLine(stop.time, stop.station, useColor: useColor));
+      buf.writeln(_aidStationLine(stop.number, stop.time, useColor: useColor));
     }
     final distance = event.distanceMark;
     buf.writeln(
       _row(
         [
-          _formatDuration(event.time),
+          formatElapsedClock(event.time),
           if (hasDistance) distance == null ? '' : '${_number(distance)}km',
           _productCell(event.productName),
           _number(event.portion),
@@ -72,21 +85,15 @@ String formatPlanTable(FuelingPlan plan, {required bool useColor}) {
   }
   while (stationIndex < stations.length) {
     final stop = stations[stationIndex++];
-    buf.writeln(_aidStationLine(stop.time, stop.station, useColor: useColor));
+    buf.writeln(_aidStationLine(stop.number, stop.time, useColor: useColor));
   }
   return buf.toString();
 }
 
-String _aidStationLine(
-  Duration time,
-  AidStation station, {
-  required bool useColor,
-}) {
+String _aidStationLine(int number, Duration time, {required bool useColor}) {
   final dash = useColor ? '──' : '--';
-  final refill = station.refill.isEmpty
-      ? '(no refill)'
-      : 'refill: ${station.refill.join(', ')}';
-  return '$dash AID @ ${_formatDuration(time)} (+${time.inMinutes}min) $dash $refill';
+  return '$dash AID $number @ ${formatElapsedClock(time)} '
+      '(+${time.inMinutes}min) $dash';
 }
 
 String _productCell(String name) =>
@@ -107,6 +114,3 @@ String _row(
   ].join(separator);
   return bolded ? bold(line, enabled: useColor) : line;
 }
-
-String _formatDuration(Duration time) =>
-    '${time.inHours}:${time.inMinutes.remainder(60).toString().padLeft(2, '0')}';

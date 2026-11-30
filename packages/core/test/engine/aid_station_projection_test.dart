@@ -5,6 +5,38 @@ import 'package:race_fueling_core/src/models/race_config.dart';
 import 'package:race_fueling_core/src/engine/aid_station_projection.dart';
 
 void main() {
+  test('scheduled stops preserve setup numbering and exact elapsed times', () {
+    const config = RaceConfig(
+      name: 'Refills',
+      duration: Duration(hours: 2),
+      distanceKm: 60,
+      timelineMode: TimelineMode.timeBased,
+      targetCarbsGPerHr: 80,
+      strategy: Strategy.steady,
+      selectedProducts: [],
+      aidStations: [
+        AidStation(timeMinutes: 83, distanceKm: 10, refill: ['mix']),
+        AidStation(distanceKm: 30),
+        AidStation(timeMinutes: 0),
+        AidStation(distanceKm: 65),
+        AidStation(timeMinutes: 83, refill: ['gel']),
+      ],
+    );
+
+    final stops = projectAidStops(config);
+
+    expect(stops.map((stop) => (stop.number, stop.time.inMinutes)), [
+      (2, 60),
+      (1, 83),
+      (5, 83),
+    ]);
+    expect(stops.map((stop) => stop.refill), [
+      <String>[],
+      ['mix'],
+      ['gel'],
+    ]);
+  });
+
   group('projectAidStationMin', () {
     test('returns timeMinutes verbatim when set', () {
       const s = AidStation(timeMinutes: 95, distanceKm: 30);

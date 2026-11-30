@@ -19,6 +19,7 @@ Product _$ProductFromJson(Map<String, dynamic> json) => Product(
   servingDescription: json['servingDescription'] as String?,
   isBuiltIn: json['isBuiltIn'] as bool? ?? false,
   sipMinutes: (json['sipMinutes'] as num?)?.toInt(),
+  servingVolumeMl: (json['servingVolumeMl'] as num?)?.toDouble(),
 );
 
 Map<String, dynamic> _$ProductToJson(Product instance) => <String, dynamic>{
@@ -34,6 +35,7 @@ Map<String, dynamic> _$ProductToJson(Product instance) => <String, dynamic>{
   'servingDescription': instance.servingDescription,
   'isBuiltIn': instance.isBuiltIn,
   'sipMinutes': ?instance.sipMinutes,
+  'servingVolumeMl': ?instance.servingVolumeMl,
 };
 
 const _$ProductTypeEnumMap = {

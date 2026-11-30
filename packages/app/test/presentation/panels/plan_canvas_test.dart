@@ -23,6 +23,22 @@ void main() {
     child: const MaterialApp(home: Scaffold(body: PlanCanvas())),
   );
 
+  Future<List<String>> captureDebugOutput(
+    Future<void> Function() action,
+  ) async {
+    final messages = <String>[];
+    final previous = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null) messages.add(message);
+    };
+    try {
+      await action();
+      return messages;
+    } finally {
+      debugPrint = previous;
+    }
+  }
+
   final statGridWrap = find.ancestor(
     of: find.text('Avg carbs / hr'),
     matching: find.byType(Wrap),
@@ -66,19 +82,19 @@ void main() {
     await tester.pumpAndSettle();
 
     final firstBottle = find.bySemanticsLabel(
-      '00:00 to 01:00. Sip SiS Beta Fuel Drink. 65% of a serving · 52 g carbs',
+      'SiS Beta Fuel Drink. Bottle 1. 00:00–01:00. 325 mL/hr (52 g carbs/hr). 0.65 serving · 52 g carbs',
     );
     final firstGel = find.bySemanticsLabel(
       '00:30. Take ½ × Precision Fuel PF 30 Gel. 15 g carbs',
     );
     final aidStop = find.bySemanticsLabel(
-      '01:30. Aid station. Collect 1 refill item',
+      '01:30. Aid station. Collect 1 refill item · SiS Beta Fuel Drink',
     );
     final gelAtAid = find.bySemanticsLabel(
       '01:30. Take ½ × Precision Fuel PF 30 Gel. 15 g carbs',
     );
     final lastBottle = find.bySemanticsLabel(
-      '04:00 to 04:30. Sip Maurten Drink Mix 160. 50% of a serving · 20 g carbs',
+      'Maurten Drink Mix 160. Bottle 1. 04:00–04:30. 500 mL/hr (40 g carbs/hr). 0.5 serving · 20 g carbs',
     );
 
     expect(firstBottle, findsOneWidget);
@@ -91,8 +107,8 @@ void main() {
       lessThan(tester.getTopLeft(firstGel).dy),
     );
     expect(
-      tester.getTopLeft(firstGel).dy,
-      lessThan(tester.getTopLeft(lastBottle).dy),
+      tester.getTopLeft(lastBottle).dy,
+      lessThan(tester.getTopLeft(firstGel).dy),
     );
     expect(
       tester.getTopLeft(aidStop).dy,
@@ -102,6 +118,102 @@ void main() {
     expect(find.text('sipping bottle'), findsNothing);
     handle.dispose();
   });
+
+  testWidgets('keeps drink windows in a dedicated strip above solid actions', (
+    tester,
+  ) async {
+    await sizeCanvas(tester);
+    await tester.pumpWidget(wrap(FakePlanStorage()));
+    await tester.pumpAndSettle();
+    expect(find.text('Drinks & refills'), findsOneWidget);
+    expect(find.textContaining('325 mL/hr (52 g carbs/hr)'), findsWidgets);
+    expect(
+      find.text('Aid 1 · 01:30 · Refill SiS Beta Fuel Drink'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.text('Drinks & refills')).dy,
+      lessThan(tester.getTopLeft(find.text('Fueling timeline')).dy),
+    );
+  });
+
+  testWidgets('shows pickup at 01:23 before its 01:30 sip window', (
+    tester,
+  ) async {
+    await sizeCanvas(tester);
+    final seed = PlannerState.seed();
+    final fake = FakePlanStorage()
+      ..loaded = seed.copyWith(
+        raceConfig: seed.raceConfig.copyWith(
+          duration: const Duration(minutes: 105),
+          selectedProducts: const [
+            ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+          ],
+          aidStations: const [
+            AidStation(timeMinutes: 83, refill: ['sis-beta-fuel-drink']),
+          ],
+        ),
+      );
+    await tester.pumpWidget(wrap(fake));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Aid 1 · 01:23 · Refill SiS Beta Fuel Drink'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('01:30–01:45'), findsOneWidget);
+    expect(find.textContaining('01:23–01:45'), findsNothing);
+  });
+
+  testWidgets(
+    'keeps a scheduled drink pickup even when it has no bottle window',
+    (tester) async {
+      await sizeCanvas(tester);
+      final seed = PlannerState.seed();
+      final fake = FakePlanStorage()
+        ..loaded = seed.copyWith(
+          raceConfig: seed.raceConfig.copyWith(
+            duration: const Duration(hours: 1),
+            targetCarbsGPerHr: 30,
+            selectedProducts: const [],
+            aidStations: const [
+              AidStation(timeMinutes: 60, refill: ['sis-beta-fuel-drink']),
+            ],
+          ),
+        );
+      await tester.pumpWidget(wrap(fake));
+      await tester.pumpAndSettle();
+      expect(find.text('Drinks & refills'), findsOneWidget);
+      expect(
+        find.text('Aid 1 · 01:00 · Refill SiS Beta Fuel Drink'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('mL/hr'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a solids-only plan omits the drink strip and keeps half portions',
+    (tester) async {
+      await sizeCanvas(tester);
+      final seed = PlannerState.seed();
+      final fake = FakePlanStorage()
+        ..loaded = seed.copyWith(
+          raceConfig: seed.raceConfig.copyWith(
+            duration: const Duration(hours: 1),
+            targetCarbsGPerHr: 30,
+            selectedProducts: const [
+              ProductSelection(productId: 'precision-pf30-gel', quantity: 3),
+            ],
+            aidStations: const [],
+          ),
+        );
+      await tester.pumpWidget(wrap(fake));
+      await tester.pumpAndSettle();
+      expect(find.text('Drinks & refills'), findsNothing);
+      expect(find.text('Fueling timeline'), findsOneWidget);
+      expect(find.text('Take ½ × Precision Fuel PF 30 Gel'), findsWidgets);
+    },
+  );
 
   testWidgets('shows a loading indicator while planner state is loading', (
     tester,
@@ -219,7 +331,7 @@ void main() {
       );
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
-    expect(find.text('00:00\nto 01:00'), findsOneWidget);
+    expect(find.text('Bottle 1 · 00:00–01:00'), findsOneWidget);
     expect(find.text('Sip SiS Beta Fuel Drink'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -355,8 +467,10 @@ void main() {
       await sizeCanvas(tester);
       final fake = FakePlanStorage()
         ..loadError = const PlanStorageException('corrupt blob');
-      await tester.pumpWidget(wrap(fake));
-      await tester.pumpAndSettle();
+      final messages = await captureDebugOutput(() async {
+        await tester.pumpWidget(wrap(fake));
+        await tester.pumpAndSettle();
+      });
       // F1b: storage-layer failures get the "Saved plan unreadable" copy
       // and signpost the banner (layout-agnostic copy — banner may be
       // above or beside the canvas depending on viewport). Raw error text
@@ -366,6 +480,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('corrupt blob'), findsNothing);
+      expect(messages.join('\n'), contains('PlanStorage.load failed:'));
+      expect(messages.join('\n'), contains('PlanCanvas error:'));
     },
   );
 
@@ -374,8 +490,10 @@ void main() {
     (tester) async {
       await sizeCanvas(tester);
       final fake = FakePlanStorage()..loadError = StateError('boom');
-      await tester.pumpWidget(wrap(fake));
-      await tester.pumpAndSettle();
+      final messages = await captureDebugOutput(() async {
+        await tester.pumpWidget(wrap(fake));
+        await tester.pumpAndSettle();
+      });
       // F1b: anything other than PlanStorageException reads as an engine
       // failure — the canvas surfaces the generic compute-failed copy.
       expect(
@@ -383,6 +501,14 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('boom'), findsNothing);
+      expect(
+        messages.join('\n'),
+        contains('PlanStorage.load failed: Bad state: boom'),
+      );
+      expect(
+        messages.join('\n'),
+        contains('PlanCanvas error: Bad state: boom'),
+      );
     },
   );
 }

@@ -12,11 +12,14 @@ class DrinkPlan extends Equatable {
   final String productId;
   final String productName;
   final List<BottleSegment> bottles;
+  @JsonKey(includeIfNull: false)
+  final double? servingVolumeMl;
 
   DrinkPlan({
     required this.productId,
     required this.productName,
     required List<BottleSegment> bottles,
+    this.servingVolumeMl,
   }) : bottles = List.unmodifiable(bottles);
 
   factory DrinkPlan.fromJson(Map<String, dynamic> json) =>
@@ -25,7 +28,7 @@ class DrinkPlan extends Equatable {
   Map<String, dynamic> toJson() => _$DrinkPlanToJson(this);
 
   @override
-  List<Object?> get props => [productId, productName, bottles];
+  List<Object?> get props => [productId, productName, bottles, servingVolumeMl];
 }
 
 @JsonSerializable()

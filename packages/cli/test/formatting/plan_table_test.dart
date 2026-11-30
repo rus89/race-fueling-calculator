@@ -97,12 +97,157 @@ void main() {
       useColor: false,
     );
     expect(output, contains('Sip Mix'));
-    expect(output, contains('0:00–1:00'));
+    expect(output, contains('00:00–01:00'));
     expect(output, contains('0.65'));
     expect(output, contains('52g'));
-    expect(output, contains('1:00–2:00'));
+    expect(output, contains('01:00–02:00'));
     expect(output.indexOf('Sip Mix'), lessThan(output.indexOf('Test Gel')));
   });
+
+  test('drink block shows the credited sip rate for each bottle window', () {
+    final output = formatPlanTable(
+      actionPlan(
+        drinks: [
+          DrinkPlan(
+            productId: 'mix',
+            productName: 'Mix',
+            bottles: const [
+              BottleSegment(
+                startTime: Duration.zero,
+                endTime: Duration(hours: 1),
+                portion: 0.65,
+                carbs: 52,
+              ),
+              BottleSegment(
+                startTime: Duration(hours: 1),
+                endTime: Duration(minutes: 90),
+                portion: 0.25,
+                carbs: 20,
+              ),
+            ],
+          ),
+        ],
+      ),
+      useColor: false,
+    );
+    expect(output, contains('DRINKS'));
+    expect(output, contains('0.65 servings/hr (52 g carbs/hr)'));
+    expect(output, contains('0.5 servings/hr (40 g carbs/hr)'));
+  });
+
+  test('refill pickup keeps its elapsed time before the later sip window', () {
+    final config = testConfig.copyWith(
+      duration: const Duration(minutes: 105),
+      targetCarbsGPerHr: 80,
+      intervalMinutes: 15,
+      selectedProducts: const [
+        ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+      ],
+      aidStations: const [
+        AidStation(timeMinutes: 83, refill: ['sis-beta-fuel-drink']),
+      ],
+    );
+    final plan = generatePlan(
+      config,
+      const AthleteProfile(
+        gutToleranceGPerHr: 75,
+        unitSystem: UnitSystem.metric,
+      ),
+      builtInProducts,
+    );
+    final output = formatPlanTable(plan, useColor: false);
+    expect(output, contains('01:23 (+83min) · Aid 1 · SiS Beta Fuel Drink'));
+    expect(output, contains('01:30–01:45'));
+    final refillBlock = output.substring(output.indexOf('REFILLS'));
+    expect(refillBlock, contains('01:23'));
+    expect(refillBlock, isNot(contains('01:30–01:45')));
+    expect(output, contains('AID 1 @ 01:23'));
+  });
+
+  test(
+    'a solids-only plan omits drink instructions and preserves half portions',
+    () {
+      final output = formatPlanTable(actionPlan(), useColor: false);
+      expect(output, isNot(contains('DRINKS')));
+      expect(output, isNot(contains('Sip ')));
+      final event = output
+          .split('\n')
+          .singleWhere((line) => line.contains('Test Gel'));
+      expect(event.split(' | ').map((cell) => cell.trim()), [
+        '00:20',
+        'Test Gel',
+        '0.5',
+        '12.5g',
+        '30.5g',
+      ]);
+    },
+  );
+
+  for (final target in [80.0, 60.0]) {
+    test('generated event totals include all drink credit at $target g/hr', () {
+      final config = testConfig.copyWith(
+        duration: const Duration(hours: 4, minutes: 30),
+        distanceKm: 90.0,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: target,
+        discipline: Discipline.xcm,
+        selectedProducts: const [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 2),
+          ProductSelection(productId: 'maurten-160', quantity: 4),
+          ProductSelection(productId: 'maurten-gel-100-caf', quantity: 2),
+          ProductSelection(productId: 'precision-pf30-gel', quantity: 2),
+          ProductSelection(productId: 'clif-bloks', quantity: 1),
+        ],
+        aidStations: const [
+          AidStation(timeMinutes: 90, refill: ['sis-beta-fuel-drink']),
+          AidStation(
+            timeMinutes: 180,
+            refill: ['sis-beta-fuel-drink', 'maurten-gel-100-caf'],
+          ),
+        ],
+      );
+      final plan = generatePlan(
+        config,
+        const AthleteProfile(
+          gutToleranceGPerHr: 75,
+          unitSystem: UnitSystem.metric,
+        ),
+        builtInProducts,
+      );
+      final rows = formatPlanTable(plan, useColor: false)
+          .split('\n')
+          .where((line) => line.contains(' | ') && !line.startsWith('Time'))
+          .toList();
+      expect(rows, hasLength(plan.events.length));
+      for (var i = 0; i < plan.events.length; i++) {
+        final event = plan.events[i];
+        final cells = rows[i].split(' | ').map((cell) => cell.trim()).toList();
+        expect(
+          double.parse(cells.last.replaceAll('g', '')),
+          closeTo(event.cumulativeCarbs, 0.005),
+        );
+        final solidCarbs = plan.events
+            .take(i + 1)
+            .fold(0.0, (sum, e) => sum + e.carbs);
+        var drinkCarbs = 0.0;
+        for (final bottle in plan.drinks.expand((drink) => drink.bottles)) {
+          final elapsed = (event.time - bottle.startTime).inMicroseconds.clamp(
+            0,
+            (bottle.endTime - bottle.startTime).inMicroseconds,
+          );
+          drinkCarbs +=
+              bottle.carbs *
+              elapsed /
+              (bottle.endTime - bottle.startTime).inMicroseconds;
+        }
+        expect(event.cumulativeCarbs, closeTo(solidCarbs + drinkCarbs, 1e-9));
+      }
+      expect(
+        plan.events.last.cumulativeCarbs,
+        closeTo(plan.summary.totalCarbs, 1e-9),
+      );
+    });
+  }
 
   test('cumulative carbs come from the shared event total including drink', () {
     expect(formatPlanTable(actionPlan(), useColor: false), contains('30.5g'));
@@ -193,12 +338,11 @@ void main() {
       summary: summary(),
     );
     final output = formatPlanTable(plan, useColor: false);
-    expect(output, contains('AID @ 0:10'));
-    expect(output, contains('(no refill)'));
-    expect(output, contains('AID @ 1:30'));
-    expect(output, contains('refill: mix'));
-    expect(output.indexOf('AID @ 0:10'), lessThan(output.indexOf('Gel')));
-    expect(output.indexOf('AID @ 1:30'), greaterThan(output.indexOf('Gel')));
+    expect(output, contains('AID 2 @ 00:10'));
+    expect(output, contains('AID 1 @ 01:30'));
+    expect(output, contains('01:30 (+90min) · Aid 1 · mix'));
+    expect(output.indexOf('AID 2 @ 00:10'), lessThan(output.indexOf('Gel')));
+    expect(output.indexOf('AID 1 @ 01:30'), greaterThan(output.indexOf('Gel')));
   });
 
   test('projects distance-defined aid stops independently of events', () {
@@ -212,6 +356,6 @@ void main() {
       events: const [],
       summary: summary(),
     );
-    expect(formatPlanTable(plan, useColor: false), contains('AID @ 1:00'));
+    expect(formatPlanTable(plan, useColor: false), contains('AID 1 @ 01:00'));
   });
 }

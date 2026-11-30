@@ -12,12 +12,14 @@ DrinkPlan _$DrinkPlanFromJson(Map<String, dynamic> json) => DrinkPlan(
   bottles: (json['bottles'] as List<dynamic>)
       .map((e) => BottleSegment.fromJson(e as Map<String, dynamic>))
       .toList(),
+  servingVolumeMl: (json['servingVolumeMl'] as num?)?.toDouble(),
 );
 
 Map<String, dynamic> _$DrinkPlanToJson(DrinkPlan instance) => <String, dynamic>{
   'productId': instance.productId,
   'productName': instance.productName,
   'bottles': instance.bottles.map((e) => e.toJson()).toList(),
+  'servingVolumeMl': ?instance.servingVolumeMl,
 };
 
 BottleSegment _$BottleSegmentFromJson(Map<String, dynamic> json) =>

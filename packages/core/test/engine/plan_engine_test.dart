@@ -116,6 +116,7 @@ void main() {
         ],
       );
       final plan = generatePlan(config, profile, builtInProducts);
+      expect(plan.drinks.single.toJson()['servingVolumeMl'], 500);
       expect(
         plan.drinks.single.bottles.map(
           (b) => (b.startTime.inMinutes, b.endTime.inMinutes, b.carbs),

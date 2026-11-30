@@ -13,7 +13,8 @@ export 'src/models/carb_sample.dart';
 export 'src/models/duration_converter.dart';
 
 export 'src/engine/plan_engine.dart';
-export 'src/engine/aid_station_projection.dart' show projectAidStationMin;
+export 'src/engine/aid_station_projection.dart'
+    show projectAidStationMin, projectAidStops;
 export 'src/engine/timeline_builder.dart' show TimeSlot;
 export 'src/engine/environmental.dart' show EnvironmentalAdjustments;
 export 'src/formatting/fueling_readout.dart';

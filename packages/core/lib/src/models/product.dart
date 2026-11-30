@@ -30,6 +30,8 @@ class Product extends Equatable {
   final bool isBuiltIn;
   @JsonKey(includeIfNull: false)
   final int? sipMinutes;
+  @JsonKey(includeIfNull: false)
+  final double? servingVolumeMl;
 
   Product({
     required this.id,
@@ -44,6 +46,7 @@ class Product extends Equatable {
     this.servingDescription,
     this.isBuiltIn = false,
     this.sipMinutes,
+    this.servingVolumeMl,
   }) : glucoseGrams = glucoseGrams ?? carbsPerServing {
     if (!carbsPerServing.isFinite || carbsPerServing <= 0) {
       throw ArgumentError.value(
@@ -65,6 +68,14 @@ class Product extends Equatable {
         sip,
         'sipMinutes',
         'must only be set on ProductType.liquid (got $type)',
+      );
+    }
+    final volume = servingVolumeMl;
+    if (volume != null && (!volume.isFinite || volume <= 0)) {
+      throw ArgumentError.value(
+        volume,
+        'servingVolumeMl',
+        'must be a finite positive number when provided',
       );
     }
   }
@@ -93,6 +104,7 @@ class Product extends Equatable {
     String? servingDescription,
     bool? isBuiltIn,
     int? sipMinutes,
+    double? servingVolumeMl,
   }) {
     return Product(
       id: id ?? this.id,
@@ -107,6 +119,7 @@ class Product extends Equatable {
       servingDescription: servingDescription ?? this.servingDescription,
       isBuiltIn: isBuiltIn ?? this.isBuiltIn,
       sipMinutes: sipMinutes ?? this.sipMinutes,
+      servingVolumeMl: servingVolumeMl ?? this.servingVolumeMl,
     );
   }
 
@@ -124,5 +137,6 @@ class Product extends Equatable {
     servingDescription,
     isBuiltIn,
     sipMinutes,
+    servingVolumeMl,
   ];
 }

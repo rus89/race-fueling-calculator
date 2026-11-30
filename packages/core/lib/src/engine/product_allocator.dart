@@ -374,6 +374,7 @@ AllocationResult allocateProducts({
           productId: product.id,
           productName: product.name,
           bottles: bottles,
+          servingVolumeMl: product.servingVolumeMl,
         ),
     ]),
     warnings: warnings,

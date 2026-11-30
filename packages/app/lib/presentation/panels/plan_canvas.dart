@@ -10,9 +10,11 @@ import '../../data/plan_storage.dart';
 import '../../domain/domain.dart';
 import '../providers/plan_provider.dart';
 import '../providers/planner_notifier.dart';
+import '../providers/product_library_provider.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../widgets/carb_curve_chart.dart';
+import '../widgets/drink_strip.dart';
 import '../widgets/stat_card.dart';
 import '../widgets/timeline_row.dart';
 
@@ -28,6 +30,7 @@ class PlanCanvas extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncState = ref.watch(plannerNotifierProvider);
     final asyncPlan = ref.watch(planProvider);
+    final products = ref.watch(productLibraryProvider);
 
     return asyncState.when(
       loading: () => Center(
@@ -49,6 +52,7 @@ class PlanCanvas extends ConsumerWidget {
         error: (e, st) => _ErrorFallback(error: e),
         data: (plan) => _Body(
           plan: plan,
+          products: products,
           gutWarningThreshold: state.athleteProfile.gutWarningThresholdGPerHr,
         ),
       ),
@@ -59,12 +63,25 @@ class PlanCanvas extends ConsumerWidget {
 class _Body extends StatelessWidget {
   final FuelingPlan plan;
   final double gutWarningThreshold;
-  const _Body({required this.plan, required this.gutWarningThreshold});
+  final List<Product> products;
+  const _Body({
+    required this.plan,
+    required this.products,
+    required this.gutWarningThreshold,
+  });
 
   @override
   Widget build(BuildContext context) {
     final config = plan.raceConfig;
-    final isEmpty = plan.events.isEmpty && plan.drinks.isEmpty;
+    final drinkIds = {
+      for (final product in products)
+        if (product.sipMinutes != null) product.id,
+    };
+    final hasDrinkPickup = projectAidStops(
+      config,
+    ).any((stop) => stop.refill.any(drinkIds.contains));
+    final isEmpty =
+        plan.events.isEmpty && plan.drinks.isEmpty && !hasDrinkPickup;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 80),
@@ -99,7 +116,8 @@ class _Body extends StatelessWidget {
               ),
               const SizedBox(height: 28),
             ],
-            _Timeline(plan: plan),
+            DrinkStrip(plan: plan, products: products),
+            _Timeline(plan: plan, products: products),
           ],
         ],
       ),
@@ -289,34 +307,27 @@ class _EmptyState extends StatelessWidget {
 
 class _Timeline extends StatelessWidget {
   final FuelingPlan plan;
-  const _Timeline({required this.plan});
+  final List<Product> products;
+  const _Timeline({required this.plan, required this.products});
 
   @override
   Widget build(BuildContext context) {
     final rows = SplayTreeMap<Duration, List<TimelineRow>>();
     void add(TimelineRow row) => rows.putIfAbsent(row.time, () => []).add(row);
 
-    final config = plan.raceConfig;
-    final durationMin = config.duration.inMinutes;
-    for (final station in config.aidStations) {
-      final minute = projectAidStationMin(
-        station,
-        totalKm: config.distanceKm,
-        durationMin: durationMin,
+    final names = {
+      for (final product in products) product.id: product.name,
+      for (final drink in plan.drinks) drink.productId: drink.productName,
+      for (final event in plan.events) event.productId: event.productName,
+    };
+    for (final stop in projectAidStops(plan.raceConfig)) {
+      add(
+        TimelineRow.aidStation(
+          stop.time,
+          stop.refill.length,
+          refillNames: [for (final id in stop.refill) names[id] ?? id],
+        ),
       );
-      if (minute != null && minute > 0 && minute <= durationMin) {
-        add(
-          TimelineRow.aidStation(
-            Duration(minutes: minute),
-            station.refill.length,
-          ),
-        );
-      }
-    }
-    for (final drink in plan.drinks) {
-      for (final bottle in drink.bottles) {
-        add(TimelineRow.sip(drink, bottle));
-      }
     }
     for (final event in plan.events) {
       add(TimelineRow.fuel(event));
