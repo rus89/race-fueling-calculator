@@ -281,13 +281,20 @@ dart test test/engine/timeline_builder_test.dart
 
 # Regenerate JSON serialization
 cd packages/core && dart run build_runner build --delete-conflicting-outputs
-
-# Smoke-build the web app
-cd packages/app && flutter build web
 ```
 
 Generated `*.g.dart` files are committed to source. After changing any
 annotated model, regenerate before committing.
+
+### Local web release preview
+
+```bash
+python3 scripts/preview-web.py
+```
+
+With Flutter on `PATH`, this builds into a fresh temporary directory and prints
+the `http://127.0.0.1:<port>/` URL once it responds. Press Ctrl+C to stop the
+preview and remove its temporary build. Each run gets its own port.
 
 ## Storage
 

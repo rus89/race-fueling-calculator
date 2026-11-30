@@ -1435,3 +1435,9 @@ Flutter groups planned sip windows by mix above the solid-fuel and aid-stop time
 The CLI gives drinks and pickups their own sections and prints the engine’s running carb total on each solid event. For Andalucía Stage 3, every event total matched both the engine and an independent sum of solid carbs and accrued sips. The 80 g/hr target delivered 362 g across nine solid actions and five sip windows. The 60 g/hr target delivered 269.5 g across five solid actions and five sip windows. Both runs showed the SiS pickups at 01:30 and 03:00.
 
 Workspace and Flutter analysis were clean. All 269 core, 273 CLI, and 315 Flutter tests passed. The Dart branch review passed. Chrome verified both targets in the rebuilt loopback preview, including the live target change, bottle windows, sip rates, pickups, and solid actions. The preview reported no browser exceptions or failed local assets. The web build still reports the Cupertino icon-font warning.
+
+## 2026-11-30 — Local web release preview
+
+`python3 scripts/preview-web.py` builds a Flutter web release into a temporary directory, uses bundled renderer assets, and announces its own loopback URL after an HTTP probe succeeds. The preview serves the fresh build on an available port and removes its temporary output when it stops.
+
+A real release built and served from a working directory outside the repository. The first request to the printed URL returned the app, and `main.dart.js` returned HTTP 200. Ctrl+C closed the preview and removed its build directory while an independent listener remained available. A failed build and a build without an index both exited without publishing a URL. Flutter still reports the existing Cupertino icon-font warning.
