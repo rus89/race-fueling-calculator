@@ -5,6 +5,19 @@ import 'package:race_fueling_cli/src/formatting/summary_block.dart';
 import 'package:race_fueling_core/core.dart';
 
 void main() {
+  final criticalWarning = Warning(
+    severity: Severity.critical,
+    code: WarningCode.gutToleranceExceeded,
+    title: 'Gut tolerance exceeded',
+    detail: 'Peak 102 g/hr at 03:15 exceeds the 86.25 g/hr threshold.',
+  );
+  final advisoryWarning = Warning(
+    severity: Severity.advisory,
+    code: WarningCode.fuelingGap,
+    title: 'Long gap before fueling',
+    detail: 'Last intake was 40 minutes ago — consider fueling more often.',
+  );
+
   final testConfig = RaceConfig(
     name: 'Test Race',
     duration: Duration(hours: 3),
@@ -39,13 +52,7 @@ void main() {
     test('includes all summary fields and warning sections', () {
       final plan = buildPlan(
         environmentalNotes: ['Altitude adjustment: +7%'],
-        warnings: [
-          Warning(
-            severity: Severity.critical,
-            message: 'Gut tolerance exceeded',
-          ),
-          Warning(severity: Severity.advisory, message: 'Consider more water'),
-        ],
+        warnings: [advisoryWarning, criticalWarning],
       );
 
       final output = formatSummaryBlock(plan, useColor: false);
@@ -56,10 +63,14 @@ void main() {
       expect(output, contains('200'));
       expect(output, contains('1200'));
       expect(output, contains('Altitude'));
-      expect(output, contains('=== WARNINGS ==='));
-      expect(output, contains('CRITICAL'));
-      expect(output, contains('Gut tolerance'));
-      expect(output, contains('ADVISORY'));
+      expect(
+        output,
+        contains(
+          '=== WARNINGS ===\n'
+          'CRITICAL:\n  • ${criticalWarning.title}\n    ${criticalWarning.detail}\n'
+          'ADVISORY:\n  • ${advisoryWarning.title}\n    ${advisoryWarning.detail}\n',
+        ),
+      );
     });
   });
 
@@ -99,18 +110,14 @@ void main() {
 
   group('formatSummaryBlock — severity-only variants', () {
     test('only critical: emits CRITICAL block, no ADVISORY block', () {
-      final plan = buildPlan(
-        warnings: [Warning(severity: Severity.critical, message: 'Boom')],
-      );
+      final plan = buildPlan(warnings: [criticalWarning]);
       final output = formatSummaryBlock(plan, useColor: false);
       expect(output, contains('CRITICAL'));
       expect(output, isNot(contains('ADVISORY')));
     });
 
     test('only advisory: emits ADVISORY block, no CRITICAL block', () {
-      final plan = buildPlan(
-        warnings: [Warning(severity: Severity.advisory, message: 'Heads up')],
-      );
+      final plan = buildPlan(warnings: [advisoryWarning]);
       final output = formatSummaryBlock(plan, useColor: false);
       expect(output, contains('ADVISORY'));
       expect(output, isNot(contains('CRITICAL')));
@@ -121,19 +128,14 @@ void main() {
     test('useColor: false output contains zero ANSI escapes', () {
       final plan = buildPlan(
         environmentalNotes: ['Heat advisory'],
-        warnings: [Warning(severity: Severity.critical, message: 'Test')],
+        warnings: [criticalWarning],
       );
       final output = formatSummaryBlock(plan, useColor: false);
       expect(output.contains('\x1B'), isFalse);
     });
 
     test('useColor: true emits red for critical and yellow for advisory', () {
-      final plan = buildPlan(
-        warnings: [
-          Warning(severity: Severity.critical, message: 'Critical thing'),
-          Warning(severity: Severity.advisory, message: 'Advisory thing'),
-        ],
-      );
+      final plan = buildPlan(warnings: [criticalWarning, advisoryWarning]);
       final output = formatSummaryBlock(plan, useColor: true);
       expect(output, contains('\x1B[31m'), reason: 'red for critical');
       expect(output, contains('\x1B[33m'), reason: 'yellow for advisory');

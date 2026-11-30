@@ -1400,3 +1400,11 @@ The plan samples rolling intake every five minutes, at intake slot ends, and at 
 With the Andalucía Stage 3 kit and a trained tolerance of 75 g/hr, the warning threshold is 86.25 g/hr. At an 80 g/hr target, the plan averages 79.3 g/hr and peaks at 102 g/hr at 03:15, triggering the gut warning. At 60 g/hr, it averages 61 g/hr and peaks at 71 g/hr at 00:45, clearing that warning.
 
 Workspace analysis was clean. All 279 core, 279 CLI, and 313 Flutter tests passed. The release web build refreshed the existing loopback preview at `http://127.0.0.1:8765/`. An isolated Chrome session verified the chart and matching Checks card at 80 g/hr, then lowered the target through the slider and confirmed the chart update and cleared gut warning at 60 g/hr. The browser reported no exceptions or failed preview assets. The build still reports the Cupertino icon-font warning.
+
+## 2026-11-30 — Release A structured warnings
+
+The engine supplies a warning code, severity, title, detail, and optional context. Checks reads the title and detail directly and lets longer text wrap. The CLI prints each detail on an indented line beneath the title. Stock warning titles name the product. Previously serialized warnings load their original text under the generic “Plan warning” title.
+
+The Andalucía Stage 3 CLI runs used the app’s seed kit and 75 g/hr trained tolerance. At 80 g/hr, the plan averages 79.3 g/hr and shows “Gut tolerance exceeded” with a peak of 102 g/hr at 03:15 and a threshold of 86.25 g/hr. At 60 g/hr, the plan averages 61.0 g/hr, peaks at 71 g/hr at 00:45, and clears the gut warning. Stock warnings and a carb source ratio advisory appear at both targets.
+
+Workspace analysis was clean. All 280 core, 279 CLI, and 309 Flutter tests passed. The release build refreshed `http://127.0.0.1:8765/`. Chrome verified the visible warning cards and the slider change from 80 to 60 g/hr. The preview served the freshly built app with no browser exceptions or failed preview assets. Flutter reported the existing Cupertino icon-font warning.

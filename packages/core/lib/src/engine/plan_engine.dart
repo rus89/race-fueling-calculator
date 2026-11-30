@@ -100,10 +100,17 @@ FuelingPlan generatePlan(
     if (ratio < _underDeliveryThreshold) {
       underDeliveryWarning = Warning(
         severity: Severity.advisory,
-        message:
-            'Plan delivers only ${(ratio * 100).toStringAsFixed(0)}% '
-            'of altitude-adjusted carb target — add more product to fully '
-            'compensate.',
+        code: WarningCode.altitudeTargetUnderdelivered,
+        title: 'Altitude-adjusted carb target missed',
+        detail:
+            'The plan provides ${actualTotal.toStringAsFixed(0)} g of the '
+            '${adjustedTargetTotal.toStringAsFixed(0)} g altitude-adjusted '
+            'target (${(ratio * 100).toStringAsFixed(0)}%). Add more fuel to '
+            'reach the adjusted target.',
+        context: {
+          'actualGrams': actualTotal,
+          'adjustedTargetGrams': adjustedTargetTotal,
+        },
       );
     }
   }
@@ -111,9 +118,7 @@ FuelingPlan generatePlan(
   final allWarnings = <Warning>[
     ...aidStationWarnings,
     ...validationWarnings,
-    ...allocation.depletionWarnings.map(
-      (msg) => Warning(severity: Severity.critical, message: msg),
-    ),
+    ...allocation.warnings,
     if (curveCoverageWarning != null) curveCoverageWarning,
     if (underDeliveryWarning != null) underDeliveryWarning,
   ];

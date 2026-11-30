@@ -31,16 +31,21 @@ void main() {
     await tester.pumpAndSettle();
 
     final chart = find.bySemanticsLabel(RegExp(r'^Rolling carbs per hour\.'));
+    const gutTitle = 'Gut tolerance exceeded';
+    const gutDetail =
+        'Peak 102 g/hr at 03:15 exceeds the 86.25 g/hr warning '
+        'threshold (trained at 75 g/hr).';
+    final checks = find.byType(DiagnosticsRail);
     expect(chart, findsOneWidget);
     expect(find.text('Target 80 ± 5 g/hr'), findsOneWidget);
     expect(find.text('Peak 102 g/hr at 03:15'), findsOneWidget);
     expect(find.text('Warning threshold 86.25 g/hr'), findsOneWidget);
-    expect(find.text('Exceeding gut tolerance'), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(DiagnosticsRail),
-        matching: find.textContaining('Peak 102 g/hr at 03:15'),
-      ),
+      find.descendant(of: checks, matching: find.text(gutTitle)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: checks, matching: find.text(gutDetail)),
       findsOneWidget,
     );
 
@@ -56,7 +61,8 @@ void main() {
     expect(find.text('Target 60 ± 5 g/hr'), findsOneWidget);
     expect(find.text('Peak 71 g/hr at 00:45'), findsOneWidget);
     expect(find.text('Warning threshold 86.25 g/hr'), findsOneWidget);
-    expect(find.text('Exceeding gut tolerance'), findsNothing);
+    expect(find.text(gutTitle), findsNothing);
+    expect(find.text(gutDetail), findsNothing);
     semantics.dispose();
   });
 

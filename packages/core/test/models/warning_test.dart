@@ -1,44 +1,56 @@
-// ABOUTME: Tests for the Warning model and Severity enum.
-// ABOUTME: Verifies construction, equality, and serialization round-trips.
+// ABOUTME: Tests the structured Warning model and its JSON representation.
+// ABOUTME: Covers equality, immutable context, and previously serialized warnings.
 import 'package:test/test.dart';
 import 'package:race_fueling_core/src/models/warning.dart';
 
 void main() {
+  Warning gutWarning({Map<String, Object?>? context}) => Warning(
+    severity: Severity.critical,
+    code: WarningCode.gutToleranceExceeded,
+    title: 'Gut tolerance exceeded',
+    detail: 'Peak 102 g/hr at 03:15.',
+    context: context,
+  );
+
   group('Warning', () {
-    test('creates with required fields', () {
-      final warning = Warning(
-        severity: Severity.critical,
-        message: 'Exceeding gut tolerance',
-      );
-      expect(warning.severity, Severity.critical);
-      expect(warning.message, 'Exceeding gut tolerance');
-      expect(warning.entryIndex, isNull);
+    test('omits absent context when serialized', () {
+      final warning = gutWarning();
+      expect(warning.context, isNull);
+      expect(warning.toJson(), isNot(contains('context')));
     });
 
-    test('creates with optional entryIndex', () {
-      final warning = Warning(
-        severity: Severity.advisory,
-        message: 'Ratio drifting',
-        entryIndex: 3,
-      );
-      expect(warning.entryIndex, 3);
-    });
-
-    test('supports value equality', () {
-      final a = Warning(severity: Severity.critical, message: 'Test');
-      final b = Warning(severity: Severity.critical, message: 'Test');
-      expect(a, equals(b));
+    test('retains an immutable copy of the context', () {
+      final context = <String, Object?>{'timeSeconds': 11700};
+      final warning = gutWarning(context: context);
+      context['timeSeconds'] = 0;
+      expect(warning.context, {'timeSeconds': 11700});
+      expect(() => warning.context?['timeSeconds'] = 0, throwsUnsupportedError);
     });
 
     test('JSON round-trip', () {
-      final warning = Warning(
-        severity: Severity.critical,
-        message: 'Test warning',
-        entryIndex: 5,
-      );
+      final warning = gutWarning(context: {'timeSeconds': 11700});
       final json = warning.toJson();
-      final restored = Warning.fromJson(json);
-      expect(restored, equals(warning));
+      expect(json, {
+        'severity': 'critical',
+        'code': 'gutToleranceExceeded',
+        'title': 'Gut tolerance exceeded',
+        'detail': 'Peak 102 g/hr at 03:15.',
+        'context': {'timeSeconds': 11700},
+      });
+      expect(Warning.fromJson(json), warning);
+    });
+
+    test('reads previously serialized warnings with their original text', () {
+      final warning = Warning.fromJson({
+        'severity': 'advisory',
+        'message': 'Long gap — 40 min.',
+        'entryIndex': 5,
+      });
+      expect(warning.severity, Severity.advisory);
+      expect(warning.code, WarningCode.unspecified);
+      expect(warning.title, 'Plan warning');
+      expect(warning.detail, 'Long gap — 40 min.');
+      expect(warning.context, {'entryIndex': 5});
     });
   });
 

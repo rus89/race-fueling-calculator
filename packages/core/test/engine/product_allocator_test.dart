@@ -163,7 +163,7 @@ void main() {
       );
       final overageWarnings = result.entries
           .expand((e) => e.warnings)
-          .where((w) => w.message.contains('over-delivers'))
+          .where((w) => w.code == WarningCode.intervalCarbsOverTarget)
           .toList();
       expect(
         overageWarnings,
@@ -172,6 +172,10 @@ void main() {
             'a debt-justified gel firing on top of a sip slot should '
             'surface the slot-overage advisory at least once',
       );
+      final warning = overageWarnings.first;
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Carbs above interval target');
+      expect(warning.detail, contains('18 g (90%) above its carb target'));
     });
 
     test('40g gel does NOT fire when pooled debt is 14g', () {
@@ -213,7 +217,7 @@ void main() {
           stepMin: _stepMin,
         );
         expect(
-          result.depletionWarnings,
+          result.warnings,
           isEmpty,
           reason: 'drink finishes its sip on the final slot — not a depletion',
         );
@@ -240,16 +244,19 @@ void main() {
           aidStations: [],
           stepMin: _stepMin,
         );
-        expect(
-          result.depletionWarnings.any((w) => w.contains('Test Drink')),
-          isTrue,
-          reason: 'drink ran out before plan ended; warning should fire',
+        final warning = result.warnings.singleWhere(
+          (w) =>
+              w.code == WarningCode.productDepleted &&
+              w.context?['productId'] == drink.id,
         );
+        expect(warning.severity, Severity.critical);
+        expect(warning.title, 'Test Drink runs out early');
+        expect(warning.detail, 'The plan uses the last serving by 01:00.');
       },
     );
 
     test(
-      'selection referencing unknown product ID emits depletion warning',
+      'selection referencing unknown product ID emits a missing-product warning',
       () {
         final drink = _drink();
         final result = allocateProducts(
@@ -263,14 +270,12 @@ void main() {
           aidStations: [],
           stepMin: _stepMin,
         );
-        expect(
-          result.depletionWarnings.any(
-            (w) =>
-                w.contains('phantom-id') &&
-                w.toLowerCase().contains('not found'),
-          ),
-          isTrue,
+        final warning = result.warnings.singleWhere(
+          (w) => w.code == WarningCode.productNotFound,
         );
+        expect(warning.severity, Severity.critical);
+        expect(warning.title, 'Product missing from library');
+        expect(warning.detail, contains('skipped product ID "phantom-id"'));
       },
     );
   });
@@ -316,6 +321,30 @@ void main() {
         const Duration(hours: 1),
       );
     });
+
+    test('merged refills report the station minute within the interval', () {
+      final drink = _drink();
+      final result = allocateProducts(
+        slots: _slots(4),
+        targetCarbsPerSlot: _evenTargets(4, 80),
+        products: [drink],
+        selections: [],
+        aidStations: [
+          AidStation(timeMinutes: 17, refill: [drink.id]),
+          AidStation(timeMinutes: 17, refill: [drink.id]),
+        ],
+        stepMin: _stepMin,
+      );
+
+      final warning = result.entries[1].warnings.single;
+      expect(warning.code, WarningCode.aidStationsMerged);
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Aid station refills combined');
+      expect(
+        warning.detail,
+        '2 aid stations share minute 17. Their refill lists are combined.',
+      );
+    });
   });
 
   group('allocator — discipline parameter ignored (data-only)', () {
@@ -346,7 +375,7 @@ void main() {
 
   group('allocator — Andalucía Bike Race seed scenario', () {
     test(
-      'average within ±5 g/hr of target, gels appear, gut-warning fires',
+      'average within ±5 g/hr of target, gels appear, and an overage is reported',
       () {
         final lib = builtInProducts;
         Product byId(String id) => lib.firstWhere((p) => p.id == id);
@@ -411,13 +440,12 @@ void main() {
           allEntryWarnings.any(
             (w) =>
                 w.severity == Severity.advisory &&
-                (w.message.toLowerCase().contains('over-deliver') ||
-                    w.message.toLowerCase().contains('gut')),
+                w.code == WarningCode.intervalCarbsOverTarget,
           ),
           isTrue,
           reason:
               'high-rate seed scenario should surface at least one '
-              'gut-tolerance / over-delivery advisory',
+              'interval overage advisory',
         );
       },
     );

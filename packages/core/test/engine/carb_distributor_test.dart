@@ -187,8 +187,13 @@ void main() {
 
       expect(warning, isNotNull);
       expect(warning!.severity, Severity.advisory);
-      expect(warning.message, contains('60/120'));
-      expect(warning.message, contains('60'));
+      expect(warning.code, WarningCode.customCurveIncomplete);
+      expect(warning.title, 'Custom carb curve ends early');
+      expect(
+        warning.detail,
+        'The curve covers 60 of 120 minutes. The base rate of 60 g/hr '
+        'applies for the final 60 minutes.',
+      );
     });
 
     test(
@@ -216,8 +221,9 @@ void main() {
 
         expect(warning, isNotNull);
         expect(warning!.severity, Severity.advisory);
-        expect(warning.message, contains('90/180'));
-        expect(warning.message, contains('90')); // gap = 90 minutes
+        expect(warning.code, WarningCode.customCurveIncomplete);
+        expect(warning.detail, contains('90 of 180 minutes'));
+        expect(warning.detail, contains('the final 90 minutes'));
       },
     );
 
@@ -242,7 +248,8 @@ void main() {
 
         expect(warning, isNotNull);
         expect(warning!.severity, Severity.advisory);
-        expect(warning.message, contains('0/60'));
+        expect(warning.code, WarningCode.customCurveIncomplete);
+        expect(warning.detail, contains('0 of 60 minutes'));
       },
     );
 
@@ -288,7 +295,8 @@ void main() {
 
         expect(warning, isNotNull);
         expect(warning!.severity, Severity.advisory);
-        expect(warning.message, contains('0/60'));
+        expect(warning.code, WarningCode.customCurveIncomplete);
+        expect(warning.detail, contains('0 of 60 minutes'));
       },
     );
   });

@@ -58,9 +58,19 @@ void main() {
         overrides: [
           planStorageProvider.overrideWithValue(FakePlanStorage()),
           warningsProvider.overrideWith(
-            (ref) => const [
-              Warning(severity: Severity.advisory, message: 'Test advisory'),
-              Warning(severity: Severity.critical, message: 'Test critical'),
+            (ref) => [
+              Warning(
+                severity: Severity.advisory,
+                code: WarningCode.fuelingGap,
+                title: 'Long gap before fueling',
+                detail: '40-minute gap before intake at 01:00.',
+              ),
+              Warning(
+                severity: Severity.critical,
+                code: WarningCode.aidStationUndefined,
+                title: 'Aid station location missing',
+                detail: 'Set a time or distance for aid station #1.',
+              ),
             ],
           ),
         ],

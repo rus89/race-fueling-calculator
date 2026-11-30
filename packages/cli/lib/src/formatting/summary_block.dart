@@ -26,30 +26,24 @@ String formatSummaryBlock(FuelingPlan plan, {required bool useColor}) {
     }
   }
 
-  final criticals = plan.warnings
-      .where((w) => w.severity == Severity.critical)
-      .toList();
-  final advisories = plan.warnings
-      .where((w) => w.severity == Severity.advisory)
-      .toList();
-
-  if (criticals.isNotEmpty || advisories.isNotEmpty) {
+  if (plan.warnings.isNotEmpty) {
     buf.writeln('');
     buf.writeln(
       useColor ? bold('═══ WARNINGS ═══', enabled: true) : '=== WARNINGS ===',
     );
 
-    if (criticals.isNotEmpty) {
-      buf.writeln(red('CRITICAL:', enabled: useColor));
-      for (final w in criticals) {
-        buf.writeln(red('  • ${w.message}', enabled: useColor));
-      }
-    }
+    for (final severity in Severity.values) {
+      final warnings = plan.warnings.where((w) => w.severity == severity);
+      if (warnings.isEmpty) continue;
 
-    if (advisories.isNotEmpty) {
-      buf.writeln(yellow('ADVISORY:', enabled: useColor));
-      for (final w in advisories) {
-        buf.writeln(yellow('  • ${w.message}', enabled: useColor));
+      final color = switch (severity) {
+        Severity.critical => red,
+        Severity.advisory => yellow,
+      };
+      buf.writeln(color('${severity.name.toUpperCase()}:', enabled: useColor));
+      for (final warning in warnings) {
+        buf.writeln(color('  • ${warning.title}', enabled: useColor));
+        if (warning.detail.isNotEmpty) buf.writeln('    ${warning.detail}');
       }
     }
   }

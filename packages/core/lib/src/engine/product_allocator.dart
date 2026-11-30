@@ -1,5 +1,6 @@
 // ABOUTME: Allocates products to timeline slots using sip-as-background drinks,
 // ABOUTME: a 65% drink cap, and a gel-debt accumulator across slots.
+import '../formatting/fueling_readout.dart';
 import '../models/drink_plan.dart';
 import '../models/fuel_event.dart';
 import '../models/fueling_plan.dart';
@@ -59,12 +60,12 @@ class AllocationResult {
   final List<PlanEntry> entries;
   final List<FuelEvent> events;
   final List<DrinkPlan> drinks;
-  final List<String> depletionWarnings;
+  final List<Warning> warnings;
   const AllocationResult({
     required this.entries,
     required this.events,
     required this.drinks,
-    this.depletionWarnings = const [],
+    this.warnings = const [],
   });
 }
 
@@ -214,9 +215,15 @@ AllocationResult allocateProducts({
           slotWarnings.add(
             Warning(
               severity: Severity.advisory,
-              message:
-                  'Multiple aid stations at minute $tEnd — refill lists merged',
-              entryIndex: i,
+              code: WarningCode.aidStationsMerged,
+              title: 'Aid station refills combined',
+              detail:
+                  '${stations.length} aid stations share minute ${entry.key}. '
+                  'Their refill lists are combined.',
+              context: {
+                'timeMinutes': entry.key,
+                'stationCount': stations.length,
+              },
             ),
           );
         }
@@ -286,14 +293,21 @@ AllocationResult allocateProducts({
 
     final overageDelta = stepCarbs - target;
     if (target > 0 && overageDelta > target * _slotOverageAdvisoryThreshold) {
+      final overagePercent = overageDelta / target * 100;
       slotWarnings.add(
         Warning(
           severity: Severity.advisory,
-          message:
-              'Product mix over-delivers '
-              '${overageDelta.toStringAsFixed(0)}g '
-              '(${(overageDelta / target * 100).toStringAsFixed(0)}%) above target',
-          entryIndex: i,
+          code: WarningCode.intervalCarbsOverTarget,
+          title: 'Carbs above interval target',
+          detail:
+              'The interval ending at ${formatElapsedClock(slot.timeMark)} '
+              'is ${overageDelta.toStringAsFixed(0)} g '
+              '(${overagePercent.toStringAsFixed(0)}%) above its carb target.',
+          context: {
+            'timeMinutes': tEnd,
+            'overageGrams': overageDelta,
+            'overagePercent': overagePercent,
+          },
         ),
       );
     }
@@ -320,12 +334,20 @@ AllocationResult allocateProducts({
   // For sip drinks, lastContribSlot tracks the actual final-contribution slot
   // (not just the start), so a bottle that finishes sipping in the last slot
   // does not trip a false "ran out early" warning.
-  final depletionWarnings = <String>[];
+  final warnings = <Warning>[];
   for (final s in selections) {
     final p = productMap[s.productId];
     if (p == null) {
-      depletionWarnings.add(
-        'Product ID "${s.productId}" not found in library — skipped',
+      warnings.add(
+        Warning(
+          severity: Severity.critical,
+          code: WarningCode.productNotFound,
+          title: 'Product missing from library',
+          detail:
+              'The plan skipped product ID "${s.productId}" because '
+              'it is missing from the library.',
+          context: {'productId': s.productId},
+        ),
       );
       continue;
     }
@@ -336,8 +358,17 @@ AllocationResult allocateProducts({
             (e) => e.products.any((sv) => sv.productId == s.productId),
           );
       if (lastUsed >= 0 && lastUsed < slots.length - 1) {
-        depletionWarnings.add(
-          'Ran out of ${p.name} at slot ${lastUsed + 1} of ${slots.length}',
+        final lastUsedTime = slots[lastUsed].timeMark;
+        warnings.add(
+          Warning(
+            severity: Severity.critical,
+            code: WarningCode.productDepleted,
+            title: '${p.name} runs out early',
+            detail:
+                'The plan uses the last serving '
+                'by ${formatElapsedClock(lastUsedTime)}.',
+            context: {'productId': p.id, 'timeMinutes': lastUsedTime.inMinutes},
+          ),
         );
       }
     }
@@ -355,6 +386,6 @@ AllocationResult allocateProducts({
           bottles: bottles,
         ),
     ]),
-    depletionWarnings: depletionWarnings,
+    warnings: warnings,
   );
 }

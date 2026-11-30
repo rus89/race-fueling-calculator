@@ -1,9 +1,9 @@
 // ABOUTME: Validates a generated fueling plan and aid-station definitions
 // ABOUTME: against the race config; produces critical and advisory warnings.
 import '../formatting/fueling_readout.dart';
+import '../models/athlete_profile.dart';
 import '../models/carb_sample.dart';
 import '../models/fueling_plan.dart';
-import '../models/athlete_profile.dart';
 import '../models/race_config.dart';
 import '../models/warning.dart';
 import 'carb_curve.dart';
@@ -51,7 +51,10 @@ List<Warning> validateAidStationDefinitions(RaceConfig config) {
       out.add(
         Warning(
           severity: Severity.critical,
-          message: 'Aid station #$n has no time or distance defined',
+          code: WarningCode.aidStationUndefined,
+          title: 'Aid station location missing',
+          detail: 'Set a time or distance for aid station #$n.',
+          context: {'stationNumber': n},
         ),
       );
       continue;
@@ -62,16 +65,26 @@ List<Warning> validateAidStationDefinitions(RaceConfig config) {
         out.add(
           Warning(
             severity: Severity.critical,
-            message: 'Aid station #$n has negative timeMinutes ($t)',
+            code: WarningCode.aidStationTimeOutOfRange,
+            title: 'Aid station time out of range',
+            detail: 'Aid station #$n is set to $t min, before the race start.',
+            context: {'stationNumber': n, 'timeMinutes': t},
           ),
         );
       } else if (t > raceMinutes) {
         out.add(
           Warning(
             severity: Severity.critical,
-            message:
+            code: WarningCode.aidStationTimeOutOfRange,
+            title: 'Aid station time out of range',
+            detail:
                 'Aid station #$n at minute $t is beyond race duration '
-                '($raceMinutes min)',
+                '($raceMinutes min).',
+            context: {
+              'stationNumber': n,
+              'timeMinutes': t,
+              'raceMinutes': raceMinutes,
+            },
           ),
         );
       }
@@ -82,27 +95,40 @@ List<Warning> validateAidStationDefinitions(RaceConfig config) {
         out.add(
           Warning(
             severity: Severity.critical,
-            message:
-                'Aid station #$n has negative distanceKm '
-                '(${km.toStringAsFixed(0)})',
+            code: WarningCode.aidStationDistanceOutOfRange,
+            title: 'Aid station distance out of range',
+            detail:
+                'Aid station #$n is set to ${_formatDistanceKm(km)} km, '
+                'before the race start.',
+            context: {'stationNumber': n, 'distanceKm': km},
           ),
         );
       } else if (raceKm != null && km > raceKm) {
         out.add(
           Warning(
             severity: Severity.critical,
-            message:
-                'Aid station #$n at km ${km.toStringAsFixed(0)} is '
-                'beyond total race distance (${raceKm.toStringAsFixed(0)} km)',
+            code: WarningCode.aidStationDistanceOutOfRange,
+            title: 'Aid station distance out of range',
+            detail:
+                'Aid station #$n at ${_formatDistanceKm(km)} km is beyond '
+                'the race distance (${_formatDistanceKm(raceKm)} km).',
+            context: {
+              'stationNumber': n,
+              'distanceKm': km,
+              'raceDistanceKm': raceKm,
+            },
           ),
         );
       } else if (t == null && raceKm == null) {
         out.add(
           Warning(
             severity: Severity.advisory,
-            message:
-                'Aid station #$n at km ${km.toStringAsFixed(0)} '
-                'needs total race distance set',
+            code: WarningCode.aidStationRaceDistanceMissing,
+            title: 'Aid station needs the race distance',
+            detail:
+                'Set the total race distance to place aid station #$n '
+                'at ${_formatDistanceKm(km)} km on the timeline.',
+            context: {'stationNumber': n, 'distanceKm': km},
           ),
         );
       }
@@ -110,6 +136,9 @@ List<Warning> validateAidStationDefinitions(RaceConfig config) {
   }
   return out;
 }
+
+String _formatDistanceKm(double km) =>
+    km.toString().replaceFirst(RegExp(r'\.0$'), '');
 
 Warning? _checkGutTolerance(
   List<CarbSample> carbCurve,
@@ -121,11 +150,19 @@ Warning? _checkGutTolerance(
 
   return Warning(
     severity: Severity.critical,
-    message:
-        'Exceeding gut tolerance — Peak ${formatCarbRate(peak.rollingGPerHr)} g/hr '
+    code: WarningCode.gutToleranceExceeded,
+    title: 'Gut tolerance exceeded',
+    detail:
+        'Peak ${formatCarbRate(peak.rollingGPerHr)} g/hr '
         'at ${formatElapsedClock(peak.time)} exceeds the '
         '${formatCarbRate(threshold)} g/hr warning threshold '
         '(trained at ${formatCarbRate(profile.gutToleranceGPerHr)} g/hr).',
+    context: {
+      'peakGPerHr': peak.rollingGPerHr,
+      'timeSeconds': peak.time.inSeconds,
+      'thresholdGPerHr': threshold,
+      'trainedGPerHr': profile.gutToleranceGPerHr,
+    },
   );
 }
 
@@ -133,6 +170,7 @@ List<Warning> _checkSingleSource(
   List<PlanEntry> entries,
   Duration raceDuration,
 ) {
+  const limitGPerHr = 60;
   final warnings = <Warning>[];
   final totalMin = raceDuration.inMinutes;
 
@@ -148,13 +186,18 @@ List<Warning> _checkSingleSource(
       (sum, e) => sum + e.carbsFructose,
     );
 
-    if (hourGlucose > 60 && hourFructose == 0) {
+    if (hourGlucose > limitGPerHr && hourFructose == 0) {
+      final startTime = formatElapsedClock(Duration(minutes: startMin));
       warnings.add(
         Warning(
           severity: Severity.critical,
-          message:
-              'Over 60g/hr from single-source carbs at $startMin-${endMin}min. '
-              'Dual-source (glucose + fructose) needed for absorption above 60g/hr.',
+          code: WarningCode.singleSourceOverload,
+          title: 'Single-source carbs above limit',
+          detail:
+              'The hour starting at $startTime '
+              'has ${formatCarbRate(hourGlucose)} g of glucose and no '
+              'fructose, above the $limitGPerHr g/hr single-source limit.',
+          context: {'startMinute': startMin, 'glucoseGrams': hourGlucose},
         ),
       );
       break;
@@ -170,29 +213,42 @@ List<Warning> _checkSingleSource(
 // regenerate .g.dart, write a storage migration for existing profiles, and
 // gate these thresholds on the field. Tracked in JOURNAL.md KI-9.
 List<Warning> _checkCaffeine(List<PlanEntry> entries, AthleteProfile profile) {
+  const limitMg = 400;
+  const limitMgPerKg = 6;
   final warnings = <Warning>[];
   final totalCaffeine = entries.isEmpty ? 0.0 : entries.last.cumulativeCaffeine;
 
-  if (totalCaffeine > 400) {
+  if (totalCaffeine > limitMg) {
     warnings.add(
       Warning(
         severity: Severity.critical,
-        message:
-            'Total caffeine ${totalCaffeine.toStringAsFixed(0)}mg exceeds '
-            'safe threshold (400mg).',
+        code: WarningCode.caffeineCeiling,
+        title: 'Caffeine limit exceeded',
+        detail:
+            'The plan totals ${totalCaffeine.toStringAsFixed(0)} mg, '
+            'above the $limitMg mg limit.',
+        context: {'totalCaffeineMg': totalCaffeine, 'limitMg': limitMg},
       ),
     );
   } else {
     final kg = profile.bodyWeightKg;
     if (kg != null) {
       final mgPerKg = totalCaffeine / kg;
-      if (mgPerKg > 6.0) {
+      if (mgPerKg > limitMgPerKg) {
         warnings.add(
           Warning(
             severity: Severity.critical,
-            message:
-                'Total caffeine ${totalCaffeine.toStringAsFixed(0)}mg exceeds '
-                '${mgPerKg.toStringAsFixed(1)}mg/kg (threshold: 6mg/kg).',
+            code: WarningCode.caffeineCeiling,
+            title: 'Caffeine limit exceeded',
+            detail:
+                'The plan totals ${totalCaffeine.toStringAsFixed(0)} mg '
+                '(${mgPerKg.toStringAsFixed(1)} mg/kg), above the '
+                '$limitMgPerKg mg/kg limit.',
+            context: {
+              'totalCaffeineMg': totalCaffeine,
+              'mgPerKg': mgPerKg,
+              'limitMgPerKg': limitMgPerKg,
+            },
           ),
         );
       }
@@ -206,24 +262,26 @@ List<Warning> _checkGaps(List<PlanEntry> entries) {
   final warnings = <Warning>[];
   var prevMin = 0;
 
-  for (var i = 0; i < entries.length; i++) {
-    final entry = entries[i];
-    final gap = entry.timeMark.inMinutes - prevMin;
+  for (final entry in entries) {
+    final minute = entry.timeMark.inMinutes;
+    final gap = minute - prevMin;
 
     if (gap > 30 && entry.carbsTotal > 0) {
       warnings.add(
         Warning(
           severity: Severity.advisory,
-          message:
-              '$gap-minute gap before intake at ${entry.timeMark.inMinutes}min. '
+          code: WarningCode.fuelingGap,
+          title: 'Long gap before fueling',
+          detail:
+              '$gap-minute gap before intake at ${formatElapsedClock(entry.timeMark)}. '
               'Consider more frequent fueling.',
-          entryIndex: i,
+          context: {'timeMinutes': minute, 'gapMinutes': gap},
         ),
       );
     }
 
     if (entry.carbsTotal > 0) {
-      prevMin = entry.timeMark.inMinutes;
+      prevMin = minute;
     }
   }
 
@@ -256,13 +314,19 @@ List<Warning> _checkRatio(List<PlanEntry> entries, Duration raceDuration) {
       // 44(Suppl 1):S25-S33. For >60 g/hr targets, multi-transporter
       // co-ingestion (glucose + fructose) at 1:0.8–1:1 is recommended.
       if (ratio < 0.5 || ratio > 1.0) {
+        final startTime = formatElapsedClock(Duration(minutes: startMin));
         warnings.add(
           Warning(
             severity: Severity.advisory,
-            message:
-                'Glucose:fructose ratio is 1:${ratio.toStringAsFixed(1)} '
-                'at $startMin-${endMin}min '
-                '(optimal range: 1:0.5 to 1:1.0 for high absorption).',
+            code: ratio < 0.5
+                ? WarningCode.lowGlucoseFructoseRatio
+                : WarningCode.highGlucoseFructoseRatio,
+            title: 'Carb source ratio out of range',
+            detail:
+                'The glucose-to-fructose ratio is 1:${ratio.toStringAsFixed(2)} '
+                'in the hour starting at $startTime. '
+                'The range for this check is 1:0.5 to 1:1.0.',
+            context: {'startMinute': startMin, 'fructoseToGlucose': ratio},
           ),
         );
         break; // One warning is enough
@@ -292,10 +356,13 @@ List<Warning> _checkCarbDrop(List<PlanEntry> entries, Duration raceDuration) {
     warnings.add(
       Warning(
         severity: Severity.advisory,
-        message:
-            'Carb intake drops significantly in the second half '
-            '(${secondHalf.toStringAsFixed(0)}g vs ${firstHalf.toStringAsFixed(0)}g). '
-            'Consider back-load strategy if this is intentional.',
+        code: WarningCode.carbDrop,
+        title: 'Carbs drop in the second half',
+        detail:
+            'The plan schedules ${firstHalf.toStringAsFixed(0)} g in the '
+            'first half and ${secondHalf.toStringAsFixed(0)} g in the second. '
+            'Move some fuel later for steadier intake.',
+        context: {'firstHalfGrams': firstHalf, 'secondHalfGrams': secondHalf},
       ),
     );
   }

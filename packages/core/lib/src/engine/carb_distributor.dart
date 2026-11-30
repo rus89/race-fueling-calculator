@@ -112,11 +112,20 @@ Warning? detectCustomCurveCoverageWarning(
   if (coveredMin >= totalMin) return null;
 
   final gapMin = totalMin - coveredMin;
-  final message =
-      'Custom curve covers $coveredMin/$totalMin minutes — falling back to '
-      '${baseGPerHr.toStringAsFixed(0)}g/hr for the remaining $gapMin minutes.';
-
-  return Warning(severity: Severity.advisory, message: message);
+  return Warning(
+    severity: Severity.advisory,
+    code: WarningCode.customCurveIncomplete,
+    title: 'Custom carb curve ends early',
+    detail:
+        'The curve covers $coveredMin of $totalMin minutes. The base rate '
+        'of ${baseGPerHr.toStringAsFixed(0)} g/hr applies for the final '
+        '$gapMin minutes.',
+    context: {
+      'coveredMinutes': coveredMin,
+      'remainingMinutes': gapMin,
+      'fallbackGPerHr': baseGPerHr,
+    },
+  );
 }
 
 List<double> _distributeByGapMinutes(

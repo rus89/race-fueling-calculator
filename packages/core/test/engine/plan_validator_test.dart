@@ -23,6 +23,12 @@ PlanEntry _entry({
   waterMl: 0,
 );
 
+Iterable<Warning> _ratioWarnings(List<Warning> warnings) => warnings.where(
+  (w) =>
+      w.code == WarningCode.lowGlucoseFructoseRatio ||
+      w.code == WarningCode.highGlucoseFructoseRatio,
+);
+
 void main() {
   final profile = AthleteProfile(
     gutToleranceGPerHr: 60.0,
@@ -55,7 +61,7 @@ void main() {
         warnings.any(
           (w) =>
               w.severity == Severity.critical &&
-              w.message.contains('gut tolerance'),
+              w.code == WarningCode.gutToleranceExceeded,
         ),
         true,
       );
@@ -69,10 +75,16 @@ void main() {
       );
 
       final warning = warnings.singleWhere(
-        (w) => w.message.contains('gut tolerance'),
+        (w) => w.code == WarningCode.gutToleranceExceeded,
       );
       expect(warning.severity, Severity.critical);
-      expect(warning.message, contains('Peak 80 g/hr at 00:15'));
+      expect(warning.title, 'Gut tolerance exceeded');
+      expect(
+        warning.detail,
+        'Peak 80 g/hr at 00:15 exceeds the 69 g/hr warning threshold '
+        '(trained at 60 g/hr).',
+      );
+      expect(warning.context, containsPair('thresholdGPerHr', 69));
     });
 
     test('gut tolerance allows a rate exactly 15% above training', () {
@@ -83,7 +95,7 @@ void main() {
       );
 
       expect(
-        warnings.where((w) => w.message.contains('gut tolerance')),
+        warnings.where((w) => w.code == WarningCode.gutToleranceExceeded),
         isEmpty,
       );
     });
@@ -96,14 +108,12 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, profile, Duration(hours: 1));
-      expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical &&
-              w.message.contains('single-source'),
-        ),
-        true,
+      final warning = warnings.singleWhere(
+        (w) => w.code == WarningCode.singleSourceOverload,
       );
+      expect(warning.severity, Severity.critical);
+      expect(warning.title, 'Single-source carbs above limit');
+      expect(warning.detail, contains('75 g of glucose and no fructose'));
     });
 
     test('critical: caffeine >400mg', () {
@@ -134,13 +144,12 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, profile, Duration(hours: 1));
-      expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical && w.message.contains('caffeine'),
-        ),
-        true,
+      final warning = warnings.singleWhere(
+        (w) => w.code == WarningCode.caffeineCeiling,
       );
+      expect(warning.severity, Severity.critical);
+      expect(warning.title, 'Caffeine limit exceeded');
+      expect(warning.detail, 'The plan totals 450 mg, above the 400 mg limit.');
     });
 
     test('critical: caffeine exceeds 6mg/kg body weight', () {
@@ -176,12 +185,14 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, lightProfile, Duration(hours: 1));
+      final warning = warnings.singleWhere(
+        (w) => w.code == WarningCode.caffeineCeiling,
+      );
+      expect(warning.severity, Severity.critical);
+      expect(warning.title, 'Caffeine limit exceeded');
       expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical && w.message.contains('caffeine'),
-        ),
-        true,
+        warning.detail,
+        'The plan totals 370 mg (6.2 mg/kg), above the 6 mg/kg limit.',
       );
     });
 
@@ -193,16 +204,16 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, profile, Duration(hours: 1));
-      expect(
-        warnings.any(
-          (w) => w.severity == Severity.advisory && w.message.contains('gap'),
-        ),
-        true,
+      final warning = warnings.singleWhere(
+        (w) => w.code == WarningCode.fuelingGap,
       );
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Long gap before fueling');
+      expect(warning.detail, contains('40-minute gap before intake at 01:00'));
     });
 
     test('advisory: glucose:fructose ratio outside range', () {
-      // Ratio > 1.0 (all glucose, no fructose, but above 60g/hr)
+      // The fructose-to-glucose share is below 0.5 even with dual-source carbs.
       final entries = [
         _entry(minutes: 20, glucose: 30, fructose: 2),
         _entry(minutes: 40, glucose: 30, fructose: 2),
@@ -210,12 +221,11 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, profile, Duration(hours: 1));
-      expect(
-        warnings.any(
-          (w) => w.severity == Severity.advisory && w.message.contains('ratio'),
-        ),
-        true,
-      );
+      final warning = _ratioWarnings(warnings).single;
+      expect(warning.code, WarningCode.lowGlucoseFructoseRatio);
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Carb source ratio out of range');
+      expect(warning.detail, contains('1:0.07 in the hour starting at 00:00'));
     });
 
     test('no ratio warning at lower bound G:F = 0.5', () {
@@ -237,7 +247,7 @@ void main() {
         highGutProfile,
         Duration(hours: 1),
       );
-      expect(warnings.any((w) => w.message.contains('ratio')), false);
+      expect(_ratioWarnings(warnings), isEmpty);
     });
 
     test('advisory: ratio below new lower bound (G:F = 0.45)', () {
@@ -258,12 +268,10 @@ void main() {
         highGutProfile,
         Duration(hours: 1),
       );
-      expect(
-        warnings.any(
-          (w) => w.severity == Severity.advisory && w.message.contains('ratio'),
-        ),
-        true,
-      );
+      final warning = _ratioWarnings(warnings).single;
+      expect(warning.code, WarningCode.lowGlucoseFructoseRatio);
+      expect(warning.severity, Severity.advisory);
+      expect(warning.detail, contains('1:0.45'));
     });
 
     test('no ratio warning at G:F = 0.7 (mid-range)', () {
@@ -284,7 +292,7 @@ void main() {
         highGutProfile,
         Duration(hours: 1),
       );
-      expect(warnings.any((w) => w.message.contains('ratio')), false);
+      expect(_ratioWarnings(warnings), isEmpty);
     });
 
     test('no ratio warning at upper bound G:F = 1.0', () {
@@ -305,7 +313,7 @@ void main() {
         highGutProfile,
         Duration(hours: 1),
       );
-      expect(warnings.any((w) => w.message.contains('ratio')), false);
+      expect(_ratioWarnings(warnings), isEmpty);
     });
 
     test('advisory: ratio above upper bound (G:F = 1.05)', () {
@@ -326,12 +334,11 @@ void main() {
         highGutProfile,
         Duration(hours: 1),
       );
-      expect(
-        warnings.any(
-          (w) => w.severity == Severity.advisory && w.message.contains('ratio'),
-        ),
-        true,
-      );
+      final warning = _ratioWarnings(warnings).single;
+      expect(warning.code, WarningCode.highGlucoseFructoseRatio);
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Carb source ratio out of range');
+      expect(warning.detail, contains('1:1.05'));
     });
 
     test('no ratio warning when glucose is zero (divide-by-zero guard)', () {
@@ -352,7 +359,7 @@ void main() {
         highGutProfile,
         Duration(hours: 1),
       );
-      expect(warnings.any((w) => w.message.contains('ratio')), false);
+      expect(_ratioWarnings(warnings), isEmpty);
     });
 
     test('advisory: significant carb drop in second half', () {
@@ -368,13 +375,14 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, profile, Duration(hours: 2));
+      final warning = warnings.singleWhere(
+        (w) => w.code == WarningCode.carbDrop,
+      );
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Carbs drop in the second half');
       expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.advisory &&
-              w.message.contains('second half'),
-        ),
-        true,
+        warning.detail,
+        contains('90 g in the first half and 30 g in the second'),
       );
     });
 
@@ -389,7 +397,10 @@ void main() {
       ];
 
       final warnings = validatePlan(entries, profile, Duration(hours: 2));
-      expect(warnings.any((w) => w.message.contains('second half')), false);
+      expect(
+        warnings.map((w) => w.code),
+        isNot(contains(WarningCode.carbDrop)),
+      );
     });
 
     test('empty plan produces no warnings', () {
@@ -415,16 +426,12 @@ void main() {
             const AidStation(), // broken — gets index #2
           ],
         );
-        final warnings = validateAidStationDefinitions(cfg);
-        expect(
-          warnings.any(
-            (w) =>
-                w.severity == Severity.critical &&
-                w.message.contains('Aid station #2') &&
-                w.message.contains('no time or distance'),
-          ),
-          isTrue,
-        );
+        final warning = validateAidStationDefinitions(cfg).single;
+        expect(warning.severity, Severity.critical);
+        expect(warning.code, WarningCode.aidStationUndefined);
+        expect(warning.title, 'Aid station location missing');
+        expect(warning.detail, 'Set a time or distance for aid station #2.');
+        expect(warning.context, containsPair('stationNumber', 2));
       },
     );
 
@@ -439,18 +446,11 @@ void main() {
         selectedProducts: [],
         aidStations: [const AidStation(distanceKm: 30)],
       );
-      final warnings = validateAidStationDefinitions(cfg);
-      expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.advisory &&
-              w.message.contains(
-                'km 30 ',
-              ) && // trailing space — confirms int format
-              !w.message.contains('km 30.0'),
-        ),
-        isTrue,
-      );
+      final warning = validateAidStationDefinitions(cfg).single;
+      expect(warning.severity, Severity.advisory);
+      expect(warning.code, WarningCode.aidStationRaceDistanceMissing);
+      expect(warning.title, 'Aid station needs the race distance');
+      expect(warning.detail, contains('aid station #1 at 30 km'));
     });
 
     test('emits critical when timeMinutes is negative', () {
@@ -464,16 +464,11 @@ void main() {
         selectedProducts: [],
         aidStations: [const AidStation(timeMinutes: -5)],
       );
-      final warnings = validateAidStationDefinitions(cfg);
-      expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical &&
-              w.message.contains('Aid station #1') &&
-              w.message.toLowerCase().contains('negative'),
-        ),
-        isTrue,
-      );
+      final warning = validateAidStationDefinitions(cfg).single;
+      expect(warning.severity, Severity.critical);
+      expect(warning.code, WarningCode.aidStationTimeOutOfRange);
+      expect(warning.title, 'Aid station time out of range');
+      expect(warning.detail, contains('Aid station #1 is set to -5 min'));
     });
 
     test('emits critical when distanceKm is negative', () {
@@ -488,16 +483,11 @@ void main() {
         selectedProducts: [],
         aidStations: [const AidStation(distanceKm: -1)],
       );
-      final warnings = validateAidStationDefinitions(cfg);
-      expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical &&
-              w.message.contains('Aid station #1') &&
-              w.message.toLowerCase().contains('negative'),
-        ),
-        isTrue,
-      );
+      final warning = validateAidStationDefinitions(cfg).single;
+      expect(warning.severity, Severity.critical);
+      expect(warning.code, WarningCode.aidStationDistanceOutOfRange);
+      expect(warning.title, 'Aid station distance out of range');
+      expect(warning.detail, contains('Aid station #1 is set to -1 km'));
     });
 
     test('emits critical when timeMinutes exceeds race duration', () {
@@ -511,15 +501,12 @@ void main() {
         selectedProducts: [],
         aidStations: [const AidStation(timeMinutes: 200)],
       );
-      final warnings = validateAidStationDefinitions(cfg);
+      final warning = validateAidStationDefinitions(cfg).single;
+      expect(warning.severity, Severity.critical);
+      expect(warning.code, WarningCode.aidStationTimeOutOfRange);
       expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical &&
-              w.message.contains('Aid station #1') &&
-              w.message.toLowerCase().contains('beyond'),
-        ),
-        isTrue,
+        warning.detail,
+        'Aid station #1 at minute 200 is beyond race duration (120 min).',
       );
     });
 
@@ -533,21 +520,18 @@ void main() {
         targetCarbsGPerHr: 80,
         strategy: Strategy.steady,
         selectedProducts: [],
-        aidStations: [const AidStation(distanceKm: 100)],
+        aidStations: [const AidStation(distanceKm: 90.5)],
       );
-      final warnings = validateAidStationDefinitions(cfg);
+      final warning = validateAidStationDefinitions(cfg).single;
+      expect(warning.severity, Severity.critical);
+      expect(warning.code, WarningCode.aidStationDistanceOutOfRange);
       expect(
-        warnings.any(
-          (w) =>
-              w.severity == Severity.critical &&
-              w.message.contains('Aid station #1') &&
-              w.message.toLowerCase().contains('beyond'),
-        ),
-        isTrue,
+        warning.detail,
+        'Aid station #1 at 90.5 km is beyond the race distance (90 km).',
       );
     });
 
-    test('multi-station aggregation includes index in each message', () {
+    test('multi-station aggregation includes index in each detail', () {
       final cfg = RaceConfig(
         name: 'X',
         duration: const Duration(hours: 4),
@@ -564,8 +548,7 @@ void main() {
       );
       final warnings = validateAidStationDefinitions(cfg);
       expect(warnings, hasLength(2));
-      expect(warnings.any((w) => w.message.contains('#1')), isTrue);
-      expect(warnings.any((w) => w.message.contains('#2')), isTrue);
+      expect(warnings.map((w) => w.context?['stationNumber']), [1, 2]);
     });
 
     test('no warning when distance + total are both set', () {

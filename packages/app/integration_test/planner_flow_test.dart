@@ -32,9 +32,7 @@ void main() {
           .updateRaceConfig((c) => c.copyWith(targetCarbsGPerHr: 110));
       await tester.pumpAndSettle();
 
-      // Validator emits 'Exceeding gut tolerance: 110g/hr ...' (see
-      // plan_validator.dart). Match the engine's actual copy.
-      expect(find.textContaining('Exceeding gut tolerance'), findsOneWidget);
+      expect(find.text('Gut tolerance exceeded'), findsOneWidget);
     },
   );
 }

@@ -1,5 +1,5 @@
-// ABOUTME: Widget tests for FlagCard — title/body parsing, ink severity label,
-// ABOUTME: composed Semantics, and textScaler resilience.
+// ABOUTME: Tests the structured warning text and severity styling in FlagCard.
+// ABOUTME: Covers composed semantics and wrapping at large text sizes.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:race_fueling_app/presentation/theme/tokens.dart';
@@ -11,234 +11,134 @@ import '../../test_helpers/google_fonts_setup.dart';
 void main() {
   setUpAll(setUpGoogleFontsForTests);
 
-  testWidgets('renders CRITICAL label in ink (color doctrine)', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: FlagCard(
-            warning: Warning(
-              severity: Severity.critical,
-              message:
-                  'Aid station 2 — refill list references unknown product id',
-            ),
-          ),
-        ),
-      ),
-    );
-    final label = tester.widget<Text>(find.text('CRITICAL'));
-    expect(label.style?.color, BonkTokens.ink);
-    expect(find.text('Aid station 2'), findsOneWidget);
-    expect(find.textContaining('refill list'), findsOneWidget);
-  });
+  final critical = Warning(
+    severity: Severity.critical,
+    code: WarningCode.aidStationUndefined,
+    title: 'Aid station #2 — location missing',
+    detail: 'Set a time or distance — this aid station cannot be placed yet.',
+  );
+  final advisory = Warning(
+    severity: Severity.advisory,
+    code: WarningCode.fuelingGap,
+    title: 'Long gap before fueling',
+    detail: '40-minute gap before intake at 01:00.',
+  );
 
-  testWidgets('renders ADVISORY label in ink', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: FlagCard(
-            warning: Warning(
-              severity: Severity.advisory,
-              message: 'Caffeine total trends toward ceiling',
-            ),
-          ),
-        ),
-      ),
-    );
-    final label = tester.widget<Text>(find.text('ADVISORY'));
-    expect(label.style?.color, BonkTokens.ink);
-  });
-
-  testWidgets('whole message renders as title when no em-dash separator', (
+  testWidgets('renders the full title and detail with the critical label', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: FlagCard(
-            warning: Warning(
-              severity: Severity.advisory,
-              message: 'Caffeine total trends toward ceiling',
-            ),
-          ),
-        ),
+      MaterialApp(
+        home: Scaffold(body: FlagCard(warning: critical)),
       ),
     );
-    expect(find.text('Caffeine total trends toward ceiling'), findsOneWidget);
+    expect(find.text(critical.title), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text(critical.detail)).style?.color,
+      BonkTokens.ink2,
+    );
+    expect(
+      tester.widget<Text>(find.text('CRITICAL')).style?.color,
+      BonkTokens.ink,
+    );
   });
 
-  testWidgets('composes Semantics label with severity + message', (
+  testWidgets('renders the advisory label in ink', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FlagCard(warning: advisory)),
+      ),
+    );
+    expect(
+      tester.widget<Text>(find.text('ADVISORY')).style?.color,
+      BonkTokens.ink,
+    );
+  });
+
+  testWidgets('announces severity, title, and detail once per card', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: FlagCard(
-            warning: Warning(
-              severity: Severity.critical,
-              message:
-                  'Aid station 2 — refill list references unknown product id',
-            ),
+          body: Column(
+            children: [
+              FlagCard(warning: critical),
+              FlagCard(warning: advisory),
+            ],
           ),
         ),
       ),
     );
-    final data = tester.getSemantics(find.byType(FlagCard)).getSemanticsData();
-    expect(data.label, contains('Critical'));
-    expect(data.label, contains('Aid station 2'));
-    expect(data.label, contains('refill list'));
+    expect(
+      find.bySemanticsLabel('Critical. ${critical.title}. ${critical.detail}'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Advisory. ${advisory.title}. ${advisory.detail}'),
+      findsOneWidget,
+    );
     handle.dispose();
   });
 
-  testWidgets('survives 200% textScaler', (tester) async {
+  testWidgets('wraps details at 200% text scale', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
           child: Scaffold(
-            body: SizedBox(
-              width: 320,
-              child: FlagCard(
-                warning: Warning(
-                  severity: Severity.critical,
-                  message:
-                      'Aid station 2 — refill list references unknown product id',
-                ),
-              ),
-            ),
+            body: SizedBox(width: 320, child: FlagCard(warning: critical)),
           ),
         ),
       ),
     );
     expect(tester.takeException(), isNull);
+    expect(tester.widget<Text>(find.text(critical.detail)).maxLines, isNull);
   });
 
-  // E1/E2 defensive — empty message string
-  testWidgets('renders empty message without crash', (tester) async {
+  testWidgets('renders a previously serialized warning with empty detail', (
+    tester,
+  ) async {
+    final restored = Warning.fromJson({'severity': 'advisory', 'message': ''});
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: FlagCard(
-            warning: Warning(severity: Severity.advisory, message: ''),
-          ),
-        ),
+      MaterialApp(
+        home: Scaffold(body: FlagCard(warning: restored)),
       ),
     );
-    expect(tester.takeException(), isNull);
+    expect(find.text('Plan warning'), findsOneWidget);
     expect(find.text('ADVISORY'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
-  // Defensive — multiple em-dashes split only on the first occurrence
-  testWidgets('splits on the FIRST em-dash, preserves rest in body', (
+  testWidgets('side rule color and width match the severity styling', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: FlagCard(
-            warning: Warning(
-              severity: Severity.critical,
-              message: 'Title — body part one — body part two',
-            ),
+          body: Column(
+            children: [
+              FlagCard(warning: critical),
+              FlagCard(warning: advisory),
+            ],
           ),
         ),
       ),
     );
-    expect(find.text('Title'), findsOneWidget);
-    expect(find.text('body part one — body part two'), findsOneWidget);
-  });
-
-  // Defensive — side rule color matches severity (color carries severity)
-  testWidgets(
-    'side rule color matches severity (bad for critical, warn for advisory)',
-    (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: [
-                FlagCard(
-                  key: Key('flag.critical'),
-                  warning: Warning(severity: Severity.critical, message: 'x'),
-                ),
-                FlagCard(
-                  key: Key('flag.advisory'),
-                  warning: Warning(severity: Severity.advisory, message: 'y'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      final criticalContainer = tester.widget<Container>(
-        find
-            .descendant(
-              of: find.byKey(const Key('flag.critical')),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-      final advisoryContainer = tester.widget<Container>(
-        find
-            .descendant(
-              of: find.byKey(const Key('flag.advisory')),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-      final criticalBorder =
-          (criticalContainer.decoration as BoxDecoration).border as Border;
-      final advisoryBorder =
-          (advisoryContainer.decoration as BoxDecoration).border as Border;
-      expect(criticalBorder.left.color, BonkTokens.bad);
-      expect(advisoryBorder.left.color, BonkTokens.warn);
-      expect(criticalBorder.left.width, 3);
-      expect(advisoryBorder.left.width, 3);
-    },
-  );
-
-  testWidgets(
-    'body text uses ink2 color (severity carried via side rule, not text)',
-    (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: FlagCard(
-              warning: Warning(
-                severity: Severity.critical,
-                message:
-                    'Aid station 2 — refill list references unknown product id',
-              ),
-            ),
-          ),
-        ),
-      );
-      final body = tester.widget<Text>(
-        find.text('refill list references unknown product id'),
-      );
-      expect(body.style?.color, BonkTokens.ink2);
-    },
-  );
-
-  testWidgets('Semantics label uses Advisory word for advisory severity', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: FlagCard(
-            warning: Warning(
-              severity: Severity.advisory,
-              message: 'Caffeine total trends toward ceiling',
-            ),
-          ),
-        ),
+    final containers = tester.widgetList<Container>(
+      find.descendant(
+        of: find.byType(FlagCard),
+        matching: find.byType(Container),
       ),
     );
-    final data = tester.getSemantics(find.byType(FlagCard)).getSemanticsData();
-    expect(data.label, contains('Advisory'));
-    expect(data.label, contains('Caffeine total'));
-    handle.dispose();
+    final rules = containers.map((container) {
+      final decoration = container.decoration as BoxDecoration;
+      return (decoration.border as Border).left;
+    });
+    expect(rules, [
+      const BorderSide(color: BonkTokens.bad, width: 3),
+      const BorderSide(color: BonkTokens.warn, width: 3),
+    ]);
   });
 }

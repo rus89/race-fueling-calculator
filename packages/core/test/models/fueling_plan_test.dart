@@ -6,6 +6,13 @@ import 'package:race_fueling_core/src/models/race_config.dart';
 import 'package:race_fueling_core/src/models/warning.dart';
 
 void main() {
+  final warning = Warning(
+    severity: Severity.advisory,
+    code: WarningCode.fuelingGap,
+    title: 'Long gap before fueling',
+    detail: '40-minute gap before intake at 01:00.',
+  );
+
   group('ProductServing', () {
     test('creates correctly', () {
       final serving = ProductServing(
@@ -146,7 +153,7 @@ void main() {
         waterMl: 100,
         effectiveDrinkCarbs: 13,
         aidStation: const AidStation(timeMinutes: 90, refill: ['x']),
-        warnings: const [Warning(severity: Severity.advisory, message: 'm')],
+        warnings: [warning],
       );
       final updated = original.copyWith(waterMl: 250);
       expect(updated.waterMl, 250);
@@ -218,9 +225,7 @@ void main() {
 
     test('copyWith updates warnings', () {
       final e = baseEntry();
-      final next = e.copyWith(
-        warnings: const [Warning(severity: Severity.advisory, message: 'm')],
-      );
+      final next = e.copyWith(warnings: [warning]);
       expect(next.warnings, hasLength(1));
     });
 
@@ -355,7 +360,7 @@ void main() {
           glucoseFructoseRatio: 0.8,
           totalWaterMl: 100.0,
         ),
-        warnings: [Warning(severity: Severity.advisory, message: 'Test')],
+        warnings: [warning],
       );
       final json = plan.toJson()
         ..remove('events')
@@ -364,7 +369,7 @@ void main() {
       final restored = FuelingPlan.fromJson(json);
       expect(restored.raceConfig.name, 'Test Race');
       expect(restored.entries.length, 1);
-      expect(restored.warnings.length, 1);
+      expect(restored.warnings, [warning]);
       expect(restored.events, isEmpty);
       expect(restored.drinks, isEmpty);
       expect(restored.carbCurve, isEmpty);

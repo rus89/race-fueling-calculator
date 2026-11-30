@@ -291,9 +291,9 @@ void main() {
 
       final plan = generatePlan(config, profile, const []);
 
-      // Selected product not found in catalog -> depletion-style warning.
       expect(plan.warnings, hasLength(1));
-      expect(plan.warnings.first.message, contains('not found in library'));
+      expect(plan.warnings.single.code, WarningCode.productNotFound);
+      expect(plan.warnings.single.title, 'Product missing from library');
     });
 
     test('empty selectedProducts with non-empty catalog emits no warnings', () {
@@ -330,14 +330,14 @@ void main() {
 
       final plan = generatePlan(config, profile, [gel]);
 
+      final warning = plan.warnings.singleWhere(
+        (w) => w.code == WarningCode.altitudeTargetUnderdelivered,
+      );
+      expect(warning.severity, Severity.advisory);
+      expect(warning.title, 'Altitude-adjusted carb target missed');
       expect(
-        plan.warnings.any(
-          (w) =>
-              w.severity == Severity.advisory &&
-              w.message.contains('altitude-adjusted carb target'),
-        ),
-        true,
-        reason: 'altitude-adjusted plan with insufficient supply must warn',
+        warning.detail,
+        contains('100 g of the 126 g altitude-adjusted target'),
       );
     });
 
@@ -363,7 +363,7 @@ void main() {
 
         expect(
           plan.warnings.any(
-            (w) => w.message.contains('altitude-adjusted carb target'),
+            (w) => w.code == WarningCode.altitudeTargetUnderdelivered,
           ),
           false,
           reason: 'sufficient supply must not emit under-delivery advisory',
@@ -391,8 +391,7 @@ void main() {
           plan.warnings.any(
             (w) =>
                 w.severity == Severity.critical &&
-                w.message.contains('Aid station #1') &&
-                w.message.contains('no time or distance'),
+                w.code == WarningCode.aidStationUndefined,
           ),
           isTrue,
         );
@@ -417,7 +416,7 @@ void main() {
         plan.warnings.any(
           (w) =>
               w.severity == Severity.critical &&
-              w.message.toLowerCase().contains('beyond'),
+              w.code == WarningCode.aidStationTimeOutOfRange,
         ),
         isTrue,
       );
@@ -442,7 +441,14 @@ void main() {
       final plan = generatePlan(config, profile, [gel]);
 
       final aidWarnings = plan.warnings
-          .where((w) => w.message.contains('Aid station #'))
+          .where(
+            (w) => const {
+              WarningCode.aidStationUndefined,
+              WarningCode.aidStationTimeOutOfRange,
+              WarningCode.aidStationDistanceOutOfRange,
+              WarningCode.aidStationRaceDistanceMissing,
+            }.contains(w.code),
+          )
           .toList();
       expect(aidWarnings, isEmpty);
     });
@@ -495,7 +501,7 @@ void main() {
 
         expect(
           plan.warnings.any(
-            (w) => w.message.contains('altitude-adjusted carb target'),
+            (w) => w.code == WarningCode.altitudeTargetUnderdelivered,
           ),
           false,
           reason:
