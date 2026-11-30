@@ -345,6 +345,90 @@ void main() {
   });
 
   group('allocator — aid station refill', () {
+    test('missing refill warnings retain Setup number, pickup time and ID', () {
+      final gel = _gel();
+      AllocationResult run(List<AidStation> stations) => allocateProducts(
+        slots: _slots(4),
+        targetCarbsPerSlot: _evenTargets(4, 120),
+        products: [gel],
+        selections: [],
+        aidStations: stations,
+        stepMin: _stepMin,
+      );
+      final result = run([
+        AidStation(timeMinutes: 45, refill: ['removed-gel', gel.id]),
+        AidStation(
+          timeMinutes: 17,
+          refill: [gel.id, gel.id, 'removed-gel', 'removed-gel'],
+        ),
+      ]);
+      final availableOnly = run([
+        AidStation(timeMinutes: 45, refill: [gel.id]),
+        AidStation(timeMinutes: 17, refill: [gel.id, gel.id]),
+      ]);
+
+      final warnings = result.warnings
+          .where((w) => w.code == WarningCode.productNotFound)
+          .toList();
+      expect(warnings, hasLength(2));
+      expect(warnings.map((w) => w.context), [
+        {'productId': 'removed-gel', 'stationNumber': 1, 'timeMinutes': 45},
+        {'productId': 'removed-gel', 'stationNumber': 2, 'timeMinutes': 17},
+      ]);
+      expect(warnings.every((w) => w.severity == Severity.critical), isTrue);
+      expect(warnings.first.detail, contains('Aid 1'));
+      expect(warnings.first.detail, contains('00:45'));
+      expect(warnings.first.detail, contains('removed-gel'));
+      expect(warnings.last.detail, contains('Aid 2'));
+      expect(warnings.last.detail, contains('00:17'));
+      expect(result.events, availableOnly.events);
+      expect(
+        result.events.fold<double>(0, (sum, event) => sum + event.portion),
+        3,
+      );
+    });
+
+    test('unreachable missing refills emit no pickup warning', () {
+      final result = allocateProducts(
+        slots: _slots(4),
+        targetCarbsPerSlot: _evenTargets(4, 60),
+        products: [],
+        selections: [],
+        aidStations: const [
+          AidStation(timeMinutes: 0, refill: ['at-start']),
+          AidStation(timeMinutes: -1, refill: ['before-start']),
+          AidStation(timeMinutes: 61, refill: ['after-finish']),
+          AidStation(distanceKm: 10, refill: ['unprojectable']),
+        ],
+        stepMin: _stepMin,
+      );
+
+      expect(result.warnings, isEmpty);
+      expect(result.events, isEmpty);
+      expect(result.drinks, isEmpty);
+    });
+
+    test('warns about a scheduled pickup after the last allocation slot', () {
+      final result = allocateProducts(
+        slots: _slots(4),
+        targetCarbsPerSlot: _evenTargets(4, 60),
+        products: [],
+        selections: [],
+        aidStations: const [
+          AidStation(timeMinutes: 63, refill: ['removed-gel']),
+        ],
+        stepMin: _stepMin,
+        durationMin: 65,
+      );
+
+      expect(result.warnings.single.code, WarningCode.productNotFound);
+      expect(result.warnings.single.context, {
+        'productId': 'removed-gel',
+        'stationNumber': 1,
+        'timeMinutes': 63,
+      });
+    });
+
     test('refill at minute 90 is available from the next sip window', () {
       final drink = _drink(sip: 60, carbs: 80);
       final result = allocateProducts(

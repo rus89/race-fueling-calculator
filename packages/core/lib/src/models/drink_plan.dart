@@ -31,7 +31,7 @@ class DrinkPlan extends Equatable {
   List<Object?> get props => [productId, productName, bottles, servingVolumeMl];
 }
 
-@JsonSerializable()
+@JsonSerializable(constructor: 'withSips', explicitToJson: true)
 class BottleSegment extends Equatable {
   @JsonKey(fromJson: durationFromJson, toJson: durationToJson)
   final Duration startTime;
@@ -42,17 +42,54 @@ class BottleSegment extends Equatable {
   final double portion;
   final double carbs;
 
+  /// Credited sip windows ordered by time, with gaps when sipping pauses.
+  final List<SipSegment> sips;
+
   const BottleSegment({
+    required this.startTime,
+    required this.endTime,
+    required this.portion,
+    required this.carbs,
+  }) : sips = const [];
+
+  BottleSegment.withSips({
+    required this.startTime,
+    required this.endTime,
+    required this.portion,
+    required this.carbs,
+    List<SipSegment> sips = const [],
+  }) : sips = List.unmodifiable(sips);
+
+  factory BottleSegment.fromJson(Map<String, dynamic> json) =>
+      _$BottleSegmentFromJson(json);
+
+  Map<String, dynamic> toJson() => _$BottleSegmentToJson(this);
+
+  @override
+  List<Object?> get props => [startTime, endTime, portion, carbs, sips];
+}
+
+/// A credited portion of a bottle at a constant rate over the given window.
+@JsonSerializable()
+class SipSegment extends Equatable {
+  @JsonKey(fromJson: durationFromJson, toJson: durationToJson)
+  final Duration startTime;
+  @JsonKey(fromJson: durationFromJson, toJson: durationToJson)
+  final Duration endTime;
+  final double portion;
+  final double carbs;
+
+  const SipSegment({
     required this.startTime,
     required this.endTime,
     required this.portion,
     required this.carbs,
   });
 
-  factory BottleSegment.fromJson(Map<String, dynamic> json) =>
-      _$BottleSegmentFromJson(json);
+  factory SipSegment.fromJson(Map<String, dynamic> json) =>
+      _$SipSegmentFromJson(json);
 
-  Map<String, dynamic> toJson() => _$BottleSegmentToJson(this);
+  Map<String, dynamic> toJson() => _$SipSegmentToJson(this);
 
   @override
   List<Object?> get props => [startTime, endTime, portion, carbs];

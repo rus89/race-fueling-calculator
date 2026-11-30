@@ -53,6 +53,44 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
 
+  testWidgets(
+    'mixed aid refills count available products and label missing IDs',
+    (tester) async {
+      await sizeCanvas(tester);
+      final handle = tester.ensureSemantics();
+      final seed = PlannerState.andaluciaStage3Example();
+      await tester.pumpWidget(
+        wrap(
+          FakePlanStorage()
+            ..loaded = seed.copyWith(
+              raceConfig: seed.raceConfig.copyWith(
+                aidStations: const [
+                  AidStation(
+                    timeMinutes: 53,
+                    refill: [
+                      'precision-pf30-gel',
+                      'sis-beta-fuel-drink',
+                      'removed-id',
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.bySemanticsLabel(
+          '00:53. Aid station. Collect 2 refill items · Precision Fuel PF 30 Gel · SiS Beta Fuel Drink · Unavailable: removed-id',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Collect 3 refill items'), findsNothing);
+      handle.dispose();
+    },
+  );
+
   group('Copy race plan', () {
     final copyAction = find.text('Copy race plan');
 

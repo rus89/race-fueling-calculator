@@ -38,60 +38,58 @@ class _ProductPickerState extends State<ProductPicker> {
         height: 480,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text('Add product', style: BonkType.railTitle),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    tooltip: 'Cancel',
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              BonkTextInput(
-                key: const Key('setup.product_search'),
-                labelText: 'Search products',
-                value: _query,
-                onChanged: (query) => setState(() => _query = query),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: matches.isEmpty
-                    ? Center(
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            widget.products.isEmpty
-                                ? 'All products are already in your kit'
-                                : 'No products found',
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: matches.length,
-                        itemBuilder: (context, index) {
-                          final product = matches[index];
-                          return ListTile(
-                            title: Text(product.name),
-                            subtitle: Text(
-                              '${product.type.shortLabel} · '
-                              '${product.carbsPerServing.round()} g carbs',
-                            ),
-                            onTap: () => Navigator.pop(context, product.id),
-                          );
-                        },
+          // Scroll the controls with the results when a keyboard leaves too
+          // little height for a fixed header and search field.
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text('Add product', style: BonkType.railTitle),
                       ),
-              ),
-            ],
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      tooltip: 'Cancel',
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                BonkTextInput(
+                  key: const Key('setup.product_search'),
+                  labelText: 'Search products',
+                  value: _query,
+                  onChanged: (query) => setState(() => _query = query),
+                ),
+                const SizedBox(height: 8),
+                if (matches.isEmpty)
+                  Center(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        widget.products.isEmpty
+                            ? 'All products are already in your kit'
+                            : 'No products found',
+                      ),
+                    ),
+                  )
+                else
+                  for (final product in matches)
+                    ListTile(
+                      title: Text(product.name),
+                      subtitle: Text(
+                        '${product.type.shortLabel} · '
+                        '${product.carbsPerServing.round()} g carbs',
+                      ),
+                      onTap: () => Navigator.pop(context, product.id),
+                    ),
+              ],
+            ),
           ),
         ),
       ),

@@ -14,6 +14,63 @@ const _emptySummary = PlanSummary(
 );
 
 void main() {
+  test('copied mixed refills distinguish missing IDs from collected items', () {
+    final plan = FuelingPlan(
+      raceConfig: PlannerState.seed().raceConfig.copyWith(
+        aidStations: const [
+          AidStation(
+            timeMinutes: 53,
+            refill: ['precision-pf30-gel', 'sis-beta-fuel-drink', 'removed-id'],
+          ),
+        ],
+      ),
+      summary: _emptySummary,
+    );
+
+    expect(
+      formatRacePlanText(plan, builtInProducts),
+      'Untitled race\n\nFuel & pickups\n'
+      '00:53 · Aid 1 · Collect Precision Fuel PF 30 Gel, SiS Beta Fuel Drink · Unavailable: removed-id',
+    );
+  });
+
+  test('copies timed sip changes beneath their original bottle window', () {
+    final plan = generatePlan(
+      PlannerState.seed().raceConfig.copyWith(
+        duration: const Duration(hours: 1),
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 75,
+        strategy: Strategy.custom,
+        customCurve: const [
+          CurveSegment(durationMinutes: 30, targetGPerHr: 100),
+          CurveSegment(durationMinutes: 30, targetGPerHr: 30),
+        ],
+        selectedProducts: const [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+          ProductSelection(productId: 'precision-pf30-gel', quantity: 2),
+        ],
+      ),
+      const AthleteProfile(
+        bodyWeightKg: 72,
+        gutToleranceGPerHr: 75,
+        unitSystem: UnitSystem.metric,
+      ),
+      builtInProducts,
+    );
+
+    final text = formatRacePlanText(plan, builtInProducts);
+
+    expect(
+      text,
+      contains(
+        '00:00–01:00 · Sip SiS Beta Fuel Drink · 0.53 serving · 42.25 g carbs\n'
+        '  00:00–00:30 · 32.5 g carbs · 406.25 mL/hr (65 g carbs/hr)\n'
+        '  00:30–01:00 · 9.75 g carbs · 121.88 mL/hr (19.5 g carbs/hr)',
+      ),
+    );
+    expect(text, isNot(contains('42.25 g carbs/hr')));
+  });
+
   test('copies the generated race name and timed portions', () {
     final state = PlannerState.andaluciaStage3Example();
     final plan = generatePlan(

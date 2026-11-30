@@ -11,35 +11,40 @@ String formatPlanTable(
   Iterable<Product> products = const [],
 }) {
   final buf = StringBuffer();
-  final stations = projectAidStops(plan.raceConfig);
-  final productNames = {
-    for (final event in plan.events) event.productId: event.productName,
-    for (final drink in plan.drinks) drink.productId: drink.productName,
-    for (final product in products) product.id: product.name,
-  };
+  final stations = planAidStops(plan, products);
   if (plan.drinks.isNotEmpty) {
     buf.writeln(bold('DRINKS', enabled: useColor));
   }
   for (final drink in plan.drinks) {
     buf.writeln('Sip ${drink.productName}');
     for (final bottle in drink.bottles) {
+      final sipInstructions = formatBottleSipInstructions(drink, bottle);
       buf.writeln(
         '  ${formatElapsedClock(bottle.startTime)}–${formatElapsedClock(bottle.endTime)} · '
-        '${_number(bottle.portion)} serving, ${_number(bottle.carbs)}g carbs · '
-        '${formatDrinkSipRate(drink, bottle)}',
+        '${_number(bottle.portion)} serving, ${_number(bottle.carbs)}g carbs'
+        '${sipInstructions.isEmpty ? ' · ${formatDrinkSipRate(drink, bottle)}' : ''}',
       );
+      for (final instruction in sipInstructions) {
+        buf.writeln('    $instruction');
+      }
     }
     buf.writeln();
   }
 
-  final refills = stations.where((stop) => stop.refill.isNotEmpty);
+  final refills = stations.where(
+    (stop) => stop.refillNames.isNotEmpty || stop.unavailableIds.isNotEmpty,
+  );
   if (refills.isNotEmpty) {
     buf.writeln(bold('REFILLS', enabled: useColor));
     for (final stop in refills) {
-      final names = stop.refill.map((id) => productNames[id] ?? id).join(', ');
       buf.writeln(
-        '  ${formatElapsedClock(stop.time)} (+${stop.time.inMinutes}min) '
-        '· Aid ${stop.number} · $names',
+        [
+          '  ${formatElapsedClock(stop.time)} (+${stop.time.inMinutes}min)',
+          'Aid ${stop.number}',
+          if (stop.refillNames.isNotEmpty) stop.refillNames.join(', '),
+          if (stop.unavailableIds.isNotEmpty)
+            'Unavailable: ${stop.unavailableIds.join(', ')}',
+        ].join(' · '),
       );
     }
     buf.writeln();

@@ -22,22 +22,3 @@ String formatBottleWindow(BottleSegment bottle) =>
 
 String formatBottleAmount(BottleSegment bottle) =>
     '${formatCarbRate(bottle.portion)} serving · ${formatCarbRate(bottle.carbs)} g carbs';
-
-List<({int number, Duration time, List<String> refillNames})> planAidStops(
-  FuelingPlan plan,
-  Iterable<Product> products,
-) {
-  final names = {
-    for (final product in products) product.id: product.name,
-    for (final drink in plan.drinks) drink.productId: drink.productName,
-    for (final event in plan.events) event.productId: event.productName,
-  };
-  return [
-    for (final stop in projectAidStops(plan.raceConfig))
-      (
-        number: stop.number,
-        time: stop.time,
-        refillNames: [for (final id in stop.refill) names[id] ?? id],
-      ),
-  ];
-}

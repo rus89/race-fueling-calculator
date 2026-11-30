@@ -404,6 +404,7 @@ class _Timeline extends StatelessWidget {
           stop.time,
           stop.refillNames.length,
           refillNames: stop.refillNames,
+          unavailableIds: stop.unavailableIds,
         ),
       );
     }

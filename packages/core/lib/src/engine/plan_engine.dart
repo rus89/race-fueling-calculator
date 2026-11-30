@@ -60,14 +60,17 @@ FuelingPlan generatePlan(
     durationMin: config.duration.inMinutes,
   );
 
-  // Step 5: Add environmental water adjustments to each entry
-  final adjustedEntries = allocation.entries
-      .map(
-        (entry) => entry.copyWith(
-          waterMl: entry.waterMl + adjustments.additionalWaterMlPerSlot,
-        ),
-      )
-      .toList();
+  // Step 5: Adjust water for heat when there is scheduled intake.
+  final hasIntake =
+      allocation.events.isNotEmpty || allocation.drinks.isNotEmpty;
+  final adjustedEntries = hasIntake && adjustments.additionalWaterMlPerSlot > 0
+      ? [
+          for (final entry in allocation.entries)
+            entry.copyWith(
+              waterMl: entry.waterMl + adjustments.additionalWaterMlPerSlot,
+            ),
+        ]
+      : allocation.entries;
 
   // Step 6: Sample rolling intake and validate against the same curve.
   final carbCurve = buildCarbCurve(adjustedEntries, config.duration);

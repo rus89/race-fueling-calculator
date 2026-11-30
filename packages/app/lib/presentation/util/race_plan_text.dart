@@ -17,6 +17,8 @@ String formatRacePlanText(FuelingPlan plan, Iterable<Product> products) {
     addAction(stop.time, [
       'Aid ${stop.number}',
       if (stop.refillNames.isNotEmpty) 'Collect ${stop.refillNames.join(', ')}',
+      if (stop.unavailableIds.isNotEmpty)
+        'Unavailable: ${stop.unavailableIds.join(', ')}',
     ]);
   }
   for (final event in plan.events) {
@@ -28,13 +30,7 @@ String formatRacePlanText(FuelingPlan plan, Iterable<Product> products) {
 
   final drinks = [
     for (final drink in plan.drinks)
-      for (final bottle in drink.bottles)
-        [
-          formatBottleWindow(bottle),
-          'Sip ${drink.productName}',
-          formatDrinkSipRate(drink, bottle),
-          formatBottleAmount(bottle),
-        ].join(' · '),
+      for (final bottle in drink.bottles) _formatDrinkBottle(drink, bottle),
   ];
   final warnings = [
     for (final warning in plan.warnings) ...[
@@ -50,4 +46,17 @@ String formatRacePlanText(FuelingPlan plan, Iterable<Product> products) {
     if (drinks.isNotEmpty) ['Drinks', ...drinks].join('\n'),
     if (warnings.isNotEmpty) ['Warnings', ...warnings].join('\n'),
   ].join('\n\n');
+}
+
+String _formatDrinkBottle(DrinkPlan drink, BottleSegment bottle) {
+  final sipInstructions = formatBottleSipInstructions(drink, bottle);
+  return [
+    [
+      formatBottleWindow(bottle),
+      'Sip ${drink.productName}',
+      if (sipInstructions.isEmpty) formatDrinkSipRate(drink, bottle),
+      formatBottleAmount(bottle),
+    ].join(' · '),
+    for (final instruction in sipInstructions) '  $instruction',
+  ].join('\n');
 }

@@ -92,31 +92,63 @@ class _BottleWindow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final window = formatBottleWindow(bottle);
-    final rate = formatDrinkSipRate(drink, bottle);
+    final sipInstructions = formatBottleSipInstructions(drink, bottle);
     final amount = formatBottleAmount(bottle);
+    final rate = sipInstructions.isEmpty
+        ? formatDrinkSipRate(drink, bottle)
+        : null;
     return Semantics(
       container: true,
-      label: '${drink.productName}. Bottle $number. $window. $rate. $amount',
+      label: [
+        drink.productName,
+        'Bottle $number',
+        window,
+        if (rate != null) rate,
+        amount,
+        ...sipInstructions,
+      ].join('. '),
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.only(top: BonkTokens.space8),
-          child: Wrap(
-            spacing: BonkTokens.space16,
-            runSpacing: BonkTokens.space4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Bottle $number · $window',
-                style: BonkType.mono(size: 12).copyWith(color: BonkTokens.ink),
+              Wrap(
+                spacing: BonkTokens.space16,
+                runSpacing: BonkTokens.space4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Bottle $number · $window',
+                    style: BonkType.mono(
+                      size: 12,
+                    ).copyWith(color: BonkTokens.ink),
+                  ),
+                  if (rate != null)
+                    Text(
+                      rate,
+                      style: BonkType.sans(
+                        size: 13,
+                      ).copyWith(color: BonkTokens.ink),
+                    ),
+                  Text(
+                    amount,
+                    style: BonkType.sans(
+                      size: 12,
+                    ).copyWith(color: BonkTokens.ink2),
+                  ),
+                ],
               ),
-              Text(
-                rate,
-                style: BonkType.sans(size: 13).copyWith(color: BonkTokens.ink),
-              ),
-              Text(
-                amount,
-                style: BonkType.sans(size: 12).copyWith(color: BonkTokens.ink2),
-              ),
+              for (final instruction in sipInstructions)
+                Padding(
+                  padding: const EdgeInsets.only(top: BonkTokens.space4),
+                  child: Text(
+                    instruction,
+                    style: BonkType.sans(
+                      size: 13,
+                    ).copyWith(color: BonkTokens.ink),
+                  ),
+                ),
             ],
           ),
         ),

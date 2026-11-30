@@ -710,7 +710,22 @@ class _PlanGenerateCommand extends Command<void> {
         exitWith(kExitUsage, 'Plan not found: $planName');
         return;
       }
-      if (config.selectedProducts.isEmpty) {
+      final scheduledPickupIds = {
+        for (final stop in projectAidStops(config)) ...stop.refill,
+      };
+      // An unconfigured kit reports usage without reading unrelated storage.
+      final hasConfiguredFuel =
+          config.selectedProducts.isNotEmpty || scheduledPickupIds.isNotEmpty;
+      final userProducts = hasConfiguredFuel
+          ? await _storage.loadUserProducts()
+          : const <Product>[];
+      final all = mergeProducts(builtInProducts, userProducts);
+      final byId = {for (final p in all) p.id: p};
+      final pickupIds = {
+        for (final id in scheduledPickupIds)
+          if (byId.containsKey(id)) id,
+      };
+      if (config.selectedProducts.isEmpty && pickupIds.isEmpty) {
         exitWith(
           kExitUsage,
           'Plan "$planName" has no products. Add some with: '
@@ -727,16 +742,16 @@ class _PlanGenerateCommand extends Command<void> {
         return;
       }
 
-      final userProducts = await _storage.loadUserProducts();
-      final all = mergeProducts(builtInProducts, userProducts);
-      final byId = {for (final p in all) p.id: p};
-
       // Surface a caffeine-safety advisory up-front when the plan references
       // any caffeinated product and we don't have a body weight to check
       // mg/kg thresholds against.
       if (profile.bodyWeightKg == null) {
-        final hasCaffeine = config.selectedProducts.any((sel) {
-          final product = byId[sel.productId];
+        final fuelIds = {
+          for (final selection in config.selectedProducts) selection.productId,
+          ...pickupIds,
+        };
+        final hasCaffeine = fuelIds.any((id) {
+          final product = byId[id];
           return product != null && product.caffeineMg > 0;
         });
         if (hasCaffeine) {

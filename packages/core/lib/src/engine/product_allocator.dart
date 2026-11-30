@@ -47,10 +47,14 @@ const _slotOverageAdvisoryThreshold = 0.20;
 /// in the carb total in order to displace a whole portion or a skip.
 const _rollingFitToleranceGrams = 1e-9;
 
+/// Tolerance for comparing equal sip rates after scaling to the same window.
+const _sipToleranceGrams = 1e-9;
+
 class _ActiveDrink {
   final Product product;
   final Duration startTime;
   final double portionPerStep;
+  final sips = <SipSegment>[];
   int stepsRemaining;
   double totalCarbs = 0;
 
@@ -59,6 +63,38 @@ class _ActiveDrink {
     required this.startTime,
     required this.stepsRemaining,
   }) : portionPerStep = 1.0 / stepsRemaining;
+
+  void creditSip(Duration start, Duration end, double carbs) {
+    if (carbs <= 0) return;
+    totalCarbs += carbs;
+
+    final previous = sips.lastOrNull;
+    if (previous != null && previous.endTime == start && end > start) {
+      final previousLength =
+          (previous.endTime - previous.startTime).inMicroseconds;
+      final length = (end - start).inMicroseconds;
+      if (previousLength > 0 &&
+          (previous.carbs * length / previousLength - carbs).abs() <=
+              _sipToleranceGrams) {
+        final combined = previous.carbs + carbs;
+        sips[sips.length - 1] = SipSegment(
+          startTime: previous.startTime,
+          endTime: end,
+          portion: combined / product.carbsPerServing,
+          carbs: combined,
+        );
+        return;
+      }
+    }
+    sips.add(
+      SipSegment(
+        startTime: start,
+        endTime: end,
+        portion: carbs / product.carbsPerServing,
+        carbs: carbs,
+      ),
+    );
+  }
 }
 
 class AllocationResult {
@@ -107,15 +143,39 @@ AllocationResult allocateProducts({
   // Pre-project aid stations to their effective minute marks. Multiple
   // stations may project to the same minute; aggregate them so all
   // refill lists are honored at that slot.
+  final raceMinutes = durationMin ?? slots.length * stepMin;
   final stationByMin = <int, List<AidStation>>{};
-  for (final s in aidStations) {
-    final m = projectAidStationMin(
-      s,
+  for (final (index, station) in aidStations.indexed) {
+    final minute = projectAidStationMin(
+      station,
       totalKm: totalKm,
-      durationMin: durationMin ?? slots.length * stepMin,
+      durationMin: raceMinutes,
     );
-    if (m != null) {
-      stationByMin.putIfAbsent(m, () => <AidStation>[]).add(s);
+    if (minute == null) continue;
+    stationByMin.putIfAbsent(minute, () => []).add(station);
+
+    // A scheduled stop can fall after the last full allocation interval.
+    if (minute <= 0 || minute > raceMinutes) continue;
+    final stationNumber = index + 1;
+    for (final id in station.refill.toSet()) {
+      if (productMap.containsKey(id)) continue;
+      warnings.add(
+        Warning(
+          severity: Severity.critical,
+          code: WarningCode.productNotFound,
+          title: 'Product missing from library',
+          detail:
+              'Aid $stationNumber at '
+              '${formatElapsedClock(Duration(minutes: minute))} '
+              'cannot supply product ID "$id" because it is '
+              'missing from the library.',
+          context: {
+            'productId': id,
+            'stationNumber': stationNumber,
+            'timeMinutes': minute,
+          },
+        ),
+      );
     }
   }
 
@@ -171,7 +231,7 @@ AllocationResult allocateProducts({
       effFru = product.fructoseGrams * portion;
       effCaf = product.caffeineMg * portion;
       effWater = product.waterRequiredMl * portion;
-      drink.totalCarbs += effectiveDrink;
+      drink.creditSip(startTime, slot.timeMark, effectiveDrink);
       if (effectiveDrink > 0) lastContribSlot[product.id] = i;
 
       drink.stepsRemaining--;
@@ -180,7 +240,7 @@ AllocationResult allocateProducts({
           bottlesByProduct
               .putIfAbsent(product, () => [])
               .add(
-                BottleSegment(
+                BottleSegment.withSips(
                   startTime: drink.startTime,
                   endTime: slot.timeMark,
                   portion: (drink.totalCarbs / product.carbsPerServing).clamp(
@@ -188,6 +248,7 @@ AllocationResult allocateProducts({
                     1.0,
                   ),
                   carbs: drink.totalCarbs,
+                  sips: drink.sips,
                 ),
               );
         }
@@ -201,8 +262,9 @@ AllocationResult allocateProducts({
     for (final entry in stationByMin.entries) {
       if (entry.key > tStart && entry.key <= tEnd) {
         final stations = entry.value;
-        for (final s in stations) {
-          for (final pid in s.refill) {
+        for (final station in stations) {
+          for (final pid in station.refill) {
+            if (!productMap.containsKey(pid)) continue;
             halfServings.update(
               pid,
               (quantity) => quantity + 2,

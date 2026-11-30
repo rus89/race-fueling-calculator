@@ -164,6 +164,83 @@ void main() {
     expect(output, contains('AID 1 @ 01:23'));
   });
 
+  test('a variable-rate bottle prints timed sips without an average rate', () {
+    final plan = generatePlan(
+      testConfig.copyWith(
+        duration: const Duration(hours: 1),
+        intervalMinutes: 15,
+        strategy: Strategy.custom,
+        customCurve: const [
+          CurveSegment(durationMinutes: 30, targetGPerHr: 100),
+          CurveSegment(durationMinutes: 30, targetGPerHr: 30),
+        ],
+        selectedProducts: const [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+          ProductSelection(productId: 'precision-pf30-gel', quantity: 2),
+        ],
+      ),
+      const AthleteProfile(
+        bodyWeightKg: 72,
+        gutToleranceGPerHr: 75,
+        unitSystem: UnitSystem.metric,
+      ),
+      builtInProducts,
+    );
+
+    final output = formatPlanTable(plan, useColor: false);
+
+    expect(plan.drinks.single.bottles, hasLength(1));
+    expect(output, contains('00:00–01:00'));
+    expect(output, contains('42.25g carbs'));
+    expect(
+      output,
+      contains('00:00–00:30 · 32.5 g carbs · 406.25 mL/hr (65 g carbs/hr)'),
+    );
+    expect(
+      output,
+      contains('00:30–01:00 · 9.75 g carbs · 121.88 mL/hr (19.5 g carbs/hr)'),
+    );
+    expect(output, isNot(contains('42.25 g carbs/hr')));
+  });
+
+  test('mixed refills separate available names from unavailable IDs', () {
+    final plan = FuelingPlan(
+      raceConfig: testConfig.copyWith(
+        aidStations: const [
+          AidStation(timeMinutes: 53, refill: ['gel', 'mix', 'missing-id']),
+        ],
+      ),
+      summary: summary(),
+    );
+    final output = formatPlanTable(
+      plan,
+      useColor: false,
+      products: [
+        Product(
+          id: 'gel',
+          name: 'My race gel',
+          type: ProductType.gel,
+          carbsPerServing: 25,
+        ),
+        Product(
+          id: 'mix',
+          name: 'My bottle mix',
+          type: ProductType.liquid,
+          carbsPerServing: 80,
+          sipMinutes: 60,
+        ),
+      ],
+    );
+
+    expect(
+      output,
+      contains(
+        '00:53 (+53min) · Aid 1 · My race gel, My bottle mix · Unavailable: missing-id',
+      ),
+    );
+    expect(output, isNot(contains('My bottle mix, missing-id')));
+  });
+
   test(
     'a solids-only plan omits drink instructions and preserves half portions',
     () {
@@ -340,7 +417,7 @@ void main() {
     final output = formatPlanTable(plan, useColor: false);
     expect(output, contains('AID 2 @ 00:10'));
     expect(output, contains('AID 1 @ 01:30'));
-    expect(output, contains('01:30 (+90min) · Aid 1 · mix'));
+    expect(output, contains('01:30 (+90min) · Aid 1 · Unavailable: mix'));
     expect(output.indexOf('AID 2 @ 00:10'), lessThan(output.indexOf('Gel')));
     expect(output.indexOf('AID 1 @ 01:30'), greaterThan(output.indexOf('Gel')));
   });

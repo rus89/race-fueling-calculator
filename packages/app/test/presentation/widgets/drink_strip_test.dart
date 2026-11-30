@@ -35,6 +35,68 @@ void main() {
     ),
   );
 
+  testWidgets('a variable-rate bottle exposes each timed sip to sight and AT', (
+    tester,
+  ) async {
+    final variablePlan = generatePlan(
+      PlannerState.seed().raceConfig.copyWith(
+        duration: const Duration(hours: 1),
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 75,
+        strategy: Strategy.custom,
+        customCurve: const [
+          CurveSegment(durationMinutes: 30, targetGPerHr: 100),
+          CurveSegment(durationMinutes: 30, targetGPerHr: 30),
+        ],
+        selectedProducts: const [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+          ProductSelection(productId: 'precision-pf30-gel', quantity: 2),
+        ],
+      ),
+      const AthleteProfile(
+        bodyWeightKg: 72,
+        gutToleranceGPerHr: 75,
+        unitSystem: UnitSystem.metric,
+      ),
+      builtInProducts,
+    );
+    final handle = tester.ensureSemantics();
+    await tester.binding.setSurfaceSize(const Size(320, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: DrinkStrip(plan: variablePlan, products: builtInProducts),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const first = '00:00–00:30 · 32.5 g carbs · 406.25 mL/hr (65 g carbs/hr)';
+    const second =
+        '00:30–01:00 · 9.75 g carbs · 121.88 mL/hr (19.5 g carbs/hr)';
+    expect(find.text('Bottle 1 · 00:00–01:00'), findsOneWidget);
+    expect(find.text('Bottle 2 · 00:30–01:00'), findsNothing);
+    expect(find.text(first), findsOneWidget);
+    expect(find.text(second), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(
+          '^SiS Beta Fuel Drink\\. Bottle 1\\. 00:00–01:00\\..*'
+          '${RegExp.escape(first)}.*${RegExp.escape(second)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('42.25 g carbs/hr'), findsNothing);
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
   testWidgets('a mix without known volume shows servings and carbs per hour', (
     tester,
   ) async {

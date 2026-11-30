@@ -990,6 +990,177 @@ void main() {
   });
 
   group('plan generate', () {
+    test(
+      'a truly empty kit reports usage before reading a corrupt library',
+      () async {
+        await storage.savePlan(
+          'empty-corrupt-library',
+          const RaceConfig(
+            name: 'Empty corrupt library',
+            duration: Duration(hours: 2),
+            timelineMode: TimelineMode.timeBased,
+            intervalMinutes: 15,
+            targetCarbsGPerHr: 60,
+            strategy: Strategy.steady,
+            selectedProducts: [],
+          ),
+        );
+        await File('${tempDir.path}/products.json').writeAsString('{broken');
+
+        late final int code;
+        final captured = await captureOutput(() async {
+          code = await runFuel(buildRunner(), [
+            'plan',
+            'generate',
+            '--plan',
+            'empty-corrupt-library',
+            '--no-color',
+          ]);
+        });
+
+        expect(code, kExitUsage);
+        expect(captured.stdout, isEmpty);
+        expect(captured.stderr, contains('fuel plan products add'));
+      },
+    );
+
+    test('an empty starting kit generates from a scheduled refill', () async {
+      await storage.saveProfile(
+        const AthleteProfile(
+          gutToleranceGPerHr: 75,
+          unitSystem: UnitSystem.metric,
+          bodyWeightKg: 72,
+        ),
+      );
+      await storage.savePlan(
+        'pickup',
+        const RaceConfig(
+          name: 'Pickup',
+          duration: Duration(hours: 2),
+          timelineMode: TimelineMode.timeBased,
+          intervalMinutes: 15,
+          targetCarbsGPerHr: 60,
+          strategy: Strategy.steady,
+          selectedProducts: [],
+          aidStations: [
+            AidStation(timeMinutes: 15, refill: ['sis-beta-fuel-drink']),
+          ],
+        ),
+      );
+
+      late final int code;
+      final captured = await captureOutput(() async {
+        code = await runFuel(buildRunner(), [
+          'plan',
+          'generate',
+          '--plan',
+          'pickup',
+          '--no-color',
+        ]);
+      });
+
+      expect(code, kExitSuccess);
+      expect(captured.stderr, isEmpty);
+      expect(
+        captured.stdout,
+        contains('00:15 (+15min) · Aid 1 · SiS Beta Fuel Drink'),
+      );
+      expect(captured.stdout, contains('00:15–01:15'));
+      expect(captured.stdout, contains('Total carbs:      39g'));
+    });
+
+    for (final station in const [
+      AidStation(timeMinutes: 15, refill: ['unknown-product']),
+      AidStation(timeMinutes: 135, refill: ['sis-beta-fuel-drink']),
+      AidStation(distanceKm: 10, refill: ['sis-beta-fuel-drink']),
+    ]) {
+      test(
+        'an unusable refill keeps the empty-kit usage error: $station',
+        () async {
+          await storage.savePlan(
+            'unusable',
+            RaceConfig(
+              name: 'Unusable',
+              duration: const Duration(hours: 2),
+              timelineMode: TimelineMode.timeBased,
+              intervalMinutes: 15,
+              targetCarbsGPerHr: 60,
+              strategy: Strategy.steady,
+              selectedProducts: const [],
+              aidStations: [station],
+            ),
+          );
+          late final int code;
+          final captured = await captureOutput(() async {
+            code = await runFuel(buildRunner(), [
+              'plan',
+              'generate',
+              '--plan',
+              'unusable',
+              '--no-color',
+            ]);
+          });
+
+          expect(code, kExitUsage);
+          expect(captured.stdout, isEmpty);
+          expect(captured.stderr, contains('fuel plan products add'));
+        },
+      );
+    }
+
+    for (final hasStartingKit in [false, true]) {
+      test('a scheduled caffeinated refill warns when weight is missing '
+          '(starting kit: $hasStartingKit)', () async {
+        await seedProfile(weightKg: null);
+        await storage.saveUserProducts([
+          Product(
+            id: 'custom-caf',
+            name: 'Custom caffeine gel',
+            type: ProductType.gel,
+            carbsPerServing: 25,
+            caffeineMg: 100,
+          ),
+        ]);
+        await storage.savePlan(
+          'caffeine-pickup',
+          RaceConfig(
+            name: 'Caffeine pickup',
+            duration: const Duration(hours: 2),
+            timelineMode: TimelineMode.timeBased,
+            intervalMinutes: 15,
+            targetCarbsGPerHr: 60,
+            strategy: Strategy.steady,
+            selectedProducts: [
+              if (hasStartingKit)
+                const ProductSelection(
+                  productId: 'maurten-gel-100',
+                  quantity: 4,
+                ),
+            ],
+            aidStations: const [
+              AidStation(timeMinutes: 15, refill: ['custom-caf']),
+            ],
+          ),
+        );
+
+        late final int code;
+        final captured = await captureOutput(() async {
+          code = await runFuel(buildRunner(), [
+            'plan',
+            'generate',
+            '--plan',
+            'caffeine-pickup',
+            '--no-color',
+          ]);
+        });
+
+        expect(code, kExitSuccess);
+        expect(captured.stdout, contains('Custom caffeine gel'));
+        expect(captured.stderr, contains('caffeine safety checks'));
+        expect(captured.stderr, contains('bodyWeightKg'));
+      });
+    }
+
     test('on a plan with no selected products exits kExitUsage with an '
         'actionable message and no stdout output', () async {
       await seedProfile();
@@ -1180,60 +1351,64 @@ void main() {
       expect(captured.stdout, isNotEmpty);
     });
 
-    test(
-      'refill names use the current product library even when unused',
-      () async {
-        await seedProfile();
-        await storage.saveUserProducts([
-          Product(
-            id: 'custom-gel',
-            name: 'My race gel',
-            type: ProductType.gel,
-            carbsPerServing: 25,
-          ),
-          builtInProducts
-              .singleWhere((p) => p.id == 'sis-beta-fuel-drink')
-              .copyWith(name: 'My bottle mix', isBuiltIn: false),
-        ]);
-        await storage.savePlan(
+    test('refill names use the current product library even when unused', () async {
+      await seedProfile();
+      await storage.saveUserProducts([
+        Product(
+          id: 'custom-gel',
+          name: 'My race gel',
+          type: ProductType.gel,
+          carbsPerServing: 25,
+        ),
+        builtInProducts
+            .singleWhere((p) => p.id == 'sis-beta-fuel-drink')
+            .copyWith(name: 'My bottle mix', isBuiltIn: false),
+      ]);
+      await storage.savePlan(
+        'refill-names',
+        const RaceConfig(
+          name: 'Refill names',
+          duration: Duration(hours: 1),
+          timelineMode: TimelineMode.timeBased,
+          intervalMinutes: 15,
+          targetCarbsGPerHr: 80,
+          strategy: Strategy.steady,
+          selectedProducts: [
+            ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+          ],
+          aidStations: [
+            AidStation(
+              timeMinutes: 53,
+              refill: ['custom-gel', 'sis-beta-fuel-drink', 'missing-id'],
+            ),
+          ],
+        ),
+      );
+      final captured = await captureOutput(() async {
+        final code = await runFuel(buildRunner(), [
+          'plan',
+          'generate',
+          '--plan',
           'refill-names',
-          const RaceConfig(
-            name: 'Refill names',
-            duration: Duration(hours: 1),
-            timelineMode: TimelineMode.timeBased,
-            intervalMinutes: 15,
-            targetCarbsGPerHr: 80,
-            strategy: Strategy.steady,
-            selectedProducts: [
-              ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
-            ],
-            aidStations: [
-              AidStation(
-                timeMinutes: 53,
-                refill: ['custom-gel', 'sis-beta-fuel-drink', 'missing-id'],
-              ),
-            ],
-          ),
-        );
-        final captured = await captureOutput(() async {
-          final code = await runFuel(buildRunner(), [
-            'plan',
-            'generate',
-            '--plan',
-            'refill-names',
-            '--no-color',
-          ]);
-          expect(code, kExitSuccess);
-        });
-        expect(captured.stdout, contains('REFILLS'));
-        expect(
-          captured.stdout,
-          contains(
-            '00:53 (+53min) · Aid 1 · My race gel, My bottle mix, missing-id',
-          ),
-        );
-      },
-    );
+          '--no-color',
+        ]);
+        expect(code, kExitSuccess);
+      });
+      expect(captured.stdout, contains('REFILLS'));
+      expect(
+        captured.stdout,
+        contains(
+          '00:53 (+53min) · Aid 1 · My race gel, My bottle mix · Unavailable: missing-id',
+        ),
+      );
+      expect(captured.stdout, contains('Product missing from library'));
+      expect(
+        captured.stdout,
+        contains(
+          'Aid 1 at 00:53 cannot supply product ID "missing-id" because it is missing from the library.',
+        ),
+      );
+    });
 
     test('plan generate emits the new summary block', () async {
       await seedProfile();

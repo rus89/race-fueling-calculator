@@ -23,14 +23,35 @@ Map<String, dynamic> _$DrinkPlanToJson(DrinkPlan instance) => <String, dynamic>{
 };
 
 BottleSegment _$BottleSegmentFromJson(Map<String, dynamic> json) =>
-    BottleSegment(
+    BottleSegment.withSips(
       startTime: durationFromJson((json['startTime'] as num).toInt()),
       endTime: durationFromJson((json['endTime'] as num).toInt()),
       portion: (json['portion'] as num).toDouble(),
       carbs: (json['carbs'] as num).toDouble(),
+      sips:
+          (json['sips'] as List<dynamic>?)
+              ?.map((e) => SipSegment.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
     );
 
 Map<String, dynamic> _$BottleSegmentToJson(BottleSegment instance) =>
+    <String, dynamic>{
+      'startTime': durationToJson(instance.startTime),
+      'endTime': durationToJson(instance.endTime),
+      'portion': instance.portion,
+      'carbs': instance.carbs,
+      'sips': instance.sips.map((e) => e.toJson()).toList(),
+    };
+
+SipSegment _$SipSegmentFromJson(Map<String, dynamic> json) => SipSegment(
+  startTime: durationFromJson((json['startTime'] as num).toInt()),
+  endTime: durationFromJson((json['endTime'] as num).toInt()),
+  portion: (json['portion'] as num).toDouble(),
+  carbs: (json['carbs'] as num).toDouble(),
+);
+
+Map<String, dynamic> _$SipSegmentToJson(SipSegment instance) =>
     <String, dynamic>{
       'startTime': durationToJson(instance.startTime),
       'endTime': durationToJson(instance.endTime),

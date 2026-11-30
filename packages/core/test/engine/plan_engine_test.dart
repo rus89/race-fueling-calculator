@@ -126,6 +126,76 @@ void main() {
       expect(plan.summary.totalCarbs, 65);
     });
 
+    test(
+      'bottle sip timing agrees with the running total and rolling curve',
+      () {
+        const config = RaceConfig(
+          name: 'Variable sip rate',
+          duration: Duration(hours: 1),
+          timelineMode: TimelineMode.timeBased,
+          intervalMinutes: 15,
+          targetCarbsGPerHr: 75,
+          strategy: Strategy.custom,
+          customCurve: [
+            CurveSegment(durationMinutes: 30, targetGPerHr: 100),
+            CurveSegment(durationMinutes: 30, targetGPerHr: 30),
+          ],
+          selectedProducts: [
+            ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+            ProductSelection(productId: 'precision-pf30-gel', quantity: 2),
+          ],
+        );
+        const rider = AthleteProfile(
+          gutToleranceGPerHr: 75,
+          unitSystem: UnitSystem.metric,
+          bodyWeightKg: 72,
+        );
+        final plan = generatePlan(config, rider, builtInProducts);
+        const cutoff = Duration(minutes: 30);
+        final solids = plan.events.where((event) => event.time <= cutoff);
+        final solidCarbs = solids.fold(0.0, (sum, event) => sum + event.carbs);
+        expect(solids.last.time, cutoff);
+        expect(solids.last.cumulativeCarbs - solidCarbs, 32.5);
+        final sample = plan.carbCurve.singleWhere(
+          (sample) => sample.time == cutoff,
+        );
+        expect(sample.rollingGPerHr / 2 - solidCarbs, 32.5);
+
+        final bottle = plan.drinks.single.bottles.single;
+        expect(bottle.carbs, 42.25);
+        expect(bottle.toJson()['sips'], [
+          {'startTime': 0, 'endTime': 30, 'portion': 0.40625, 'carbs': 32.5},
+          {'startTime': 30, 'endTime': 60, 'portion': 0.121875, 'carbs': 9.75},
+        ]);
+        expect(FuelingPlan.fromJson(plan.toJson()), plan);
+      },
+    );
+
+    test('keeps equal sip rates on either side of a pause separate', () {
+      const config = RaceConfig(
+        name: 'Paused bottle',
+        duration: Duration(hours: 1),
+        timelineMode: TimelineMode.timeBased,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 75,
+        strategy: Strategy.custom,
+        customCurve: [
+          CurveSegment(durationMinutes: 15, targetGPerHr: 80),
+          CurveSegment(durationMinutes: 15, targetGPerHr: 0),
+          CurveSegment(durationMinutes: 30, targetGPerHr: 80),
+        ],
+        selectedProducts: [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+        ],
+      );
+      final plan = generatePlan(config, profile, builtInProducts);
+
+      expect(plan.drinks.single.bottles.single.toJson()['sips'], [
+        {'startTime': 0, 'endTime': 15, 'portion': 0.1625, 'carbs': 13},
+        {'startTime': 30, 'endTime': 60, 'portion': 0.325, 'carbs': 26},
+      ]);
+    });
+
     test('publishes merged refill warnings without slot output', () {
       const config = RaceConfig(
         name: 'Shared hand-up',
@@ -314,6 +384,72 @@ void main() {
       expect(plan.drinks, isEmpty);
       expect(plan.carbCurve, isEmpty);
       expect(plan.summary.totalCarbs, 0);
+    });
+
+    group('hot weather and available fuel', () {
+      const hot = RaceConfig(
+        name: 'Hot race',
+        duration: Duration(hours: 2),
+        timelineMode: TimelineMode.timeBased,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 60,
+        strategy: Strategy.steady,
+        selectedProducts: [],
+        temperature: 35,
+        humidity: 80,
+      );
+
+      test('empty kit has no timed intake and only zero numeric totals', () {
+        final plan = generatePlan(hot, profile, builtInProducts);
+
+        expect(plan.events, isEmpty);
+        expect(plan.drinks, isEmpty);
+        expect(plan.carbCurve, isEmpty);
+        expect(plan.summary.totalCarbs, 0);
+        expect(plan.summary.averageGPerHr, 0);
+        expect(plan.summary.totalCaffeineMg, 0);
+        expect(plan.summary.totalGlucose, 0);
+        expect(plan.summary.totalFructose, 0);
+        expect(plan.summary.glucoseFructoseRatio, 0);
+        expect(plan.summary.glucoseToFructoseRatio, 0);
+        expect(plan.summary.totalWaterMl, 0);
+        expect(plan.summary.environmentalNotes, isNotEmpty);
+      });
+
+      test('a missing refill item does not create a water total', () {
+        final plan = generatePlan(
+          hot.copyWith(
+            aidStations: const [
+              AidStation(timeMinutes: 15, refill: ['removed-mix']),
+            ],
+          ),
+          profile,
+          builtInProducts,
+        );
+
+        expect(plan.events, isEmpty);
+        expect(plan.drinks, isEmpty);
+        expect(plan.carbCurve, isEmpty);
+        expect(plan.summary.totalWaterMl, 0);
+      });
+
+      test(
+        'a usable refill still generates intake with heat-adjusted water',
+        () {
+          final plan = generatePlan(
+            hot.copyWith(
+              aidStations: const [
+                AidStation(timeMinutes: 15, refill: ['sis-beta-fuel-drink']),
+              ],
+            ),
+            profile,
+            builtInProducts,
+          );
+
+          expect(plan.drinks.single.bottles.single.carbs, 39);
+          expect(plan.summary.totalWaterMl, 1200);
+        },
+      );
     });
 
     test('zero-duration race emits no warnings', () {

@@ -31,14 +31,21 @@ class TimelineRow extends StatelessWidget {
     Duration time,
     int refillCount, {
     List<String> refillNames = const [],
+    List<String> unavailableIds = const [],
   }) => TimelineRow._(
     time: time,
     instruction: 'Aid station',
-    detail: switch (refillCount) {
-      0 => null,
-      1 => ['Collect 1 refill item', ...refillNames].join(' · '),
-      _ => ['Collect $refillCount refill items', ...refillNames].join(' · '),
-    },
+    detail: refillCount == 0 && unavailableIds.isEmpty
+        ? null
+        : [
+            if (refillCount > 0)
+              refillCount == 1
+                  ? 'Collect 1 refill item'
+                  : 'Collect $refillCount refill items',
+            ...refillNames,
+            if (unavailableIds.isNotEmpty)
+              'Unavailable: ${unavailableIds.join(', ')}',
+          ].join(' · '),
     icon: Icons.flag_outlined,
   );
 
