@@ -41,6 +41,34 @@ void main() {
     expect(c.read(warningsProvider), isEmpty);
   });
 
+  test('unknown products and zero quantities do not supply fuel', () async {
+    const selections = [
+      ProductSelection(productId: 'unknown-gel', quantity: 2),
+      ProductSelection(productId: 'maurten-gel-100', quantity: 0),
+    ];
+    final seed = PlannerState.seed();
+    final storage = FakePlanStorage()
+      ..loaded = seed.copyWith(
+        raceConfig: seed.raceConfig.copyWith(
+          selectedProducts: selections,
+          aidStations: const [
+            AidStation(timeMinutes: 45, refill: ['unknown-drink']),
+          ],
+        ),
+      );
+    final c = _makeContainer(storage);
+    addTearDown(c.dispose);
+    await c.read(plannerNotifierProvider.future);
+
+    expect(c.read(planProvider).requireValue, isNull);
+    expect(c.read(warningsProvider), isEmpty);
+    expect(
+      c.read(plannerNotifierProvider).requireValue.raceConfig.selectedProducts,
+      selections,
+    );
+    expect(storage.saveCount, 0);
+  });
+
   test(
     'a saved kit can get its first fuel from an aid-station refill',
     () async {

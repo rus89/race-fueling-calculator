@@ -1,5 +1,5 @@
-// ABOUTME: One-line product row — kind dot, brand+name, carb badge, stepper.
-// ABOUTME: Stepper drives ProductSelection.quantity through onChanged.
+// ABOUTME: Shows one selected kit product with serving information.
+// ABOUTME: Exposes quantity adjustment and a named remove action.
 import 'package:flutter/material.dart';
 
 import '../../domain/domain.dart';
@@ -24,12 +24,14 @@ class InventoryRow extends StatelessWidget {
   final Product product;
   final int count;
   final ValueChanged<int> onChanged;
+  final VoidCallback onRemove;
 
   const InventoryRow({
     super.key,
     required this.product,
     required this.count,
     required this.onChanged,
+    required this.onRemove,
   });
 
   @override
@@ -37,42 +39,54 @@ class InventoryRow extends StatelessWidget {
     final ratio = product.fructoseGrams > 0
         ? '${product.glucoseGrams.round()}:${product.fructoseGrams.round()}'
         : 'single';
-    final brandName = [
-      product.brand,
-      product.name,
-    ].where((s) => s != null && s.isNotEmpty).join(' ');
+    final brand = product.brand;
+    final name =
+        brand == null ||
+            brand.isEmpty ||
+            product.name.toLowerCase().startsWith('${brand.toLowerCase()} ')
+        ? product.name
+        : '$brand ${product.name}';
     final typeLabel = product.type.shortLabel;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _KindDot(type: product.type),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  brandName,
-                  style: BonkType.sans(size: 13, w: FontWeight.w500),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          Row(
+            children: [
+              _KindDot(type: product.type),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: BonkType.sans(size: 13, w: FontWeight.w500),
+                    ),
+                    Text(
+                      '${product.carbsPerServing.round()}g · $ratio · $typeLabel',
+                      style: BonkType.mono(
+                        size: 11,
+                      ).copyWith(color: BonkTokens.ink3),
+                    ),
+                  ],
                 ),
-                Text(
-                  '${product.carbsPerServing.round()}g · $ratio · $typeLabel',
-                  style: BonkType.mono(
-                    size: 11,
-                  ).copyWith(color: BonkTokens.ink3),
-                ),
-              ],
-            ),
+              ),
+              IconButton(
+                onPressed: onRemove,
+                tooltip: 'Remove ${product.name}',
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ],
           ),
           BonkStepper(
             keyPrefix: 'inv.${product.id}',
             value: count,
+            min: 1,
             onChanged: onChanged,
-            semanticLabel: '$brandName quantity',
+            semanticLabel: '$name quantity',
           ),
         ],
       ),

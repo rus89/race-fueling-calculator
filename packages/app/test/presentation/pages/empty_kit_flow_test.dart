@@ -1,5 +1,5 @@
 // ABOUTME: Exercises empty-kit startup and explicit example loading through the UI.
-// ABOUTME: Verifies Inventory edits, replacement confirmation, and saved working state.
+// ABOUTME: Verifies kit edits, replacement confirmation, and saved working state.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +14,7 @@ import 'package:race_fueling_app/presentation/widgets/timeline_row.dart';
 import '../../test_helpers/fake_plan_storage.dart';
 import '../../test_helpers/google_fonts_setup.dart';
 
-const _planPrompt = 'Add a product in Setup → Inventory to generate your plan.';
+const _planPrompt = 'Add products to your kit to generate a plan';
 const _exampleButton = 'Load Andalucía Stage 3 example';
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
@@ -63,7 +63,7 @@ void main() {
     expect(state.athleteProfile.gutToleranceGPerHr, 60);
     expect(state.athleteProfile.unitSystem, UnitSystem.metric);
     expect(_planText('Untitled race'), findsOneWidget);
-    expect(find.text(_planPrompt).hitTestable(), findsOneWidget);
+    expect(_planText(_planPrompt).hitTestable(), findsOneWidget);
     expect(find.text(_exampleButton).hitTestable(), findsOneWidget);
     expect(find.text('Checks appear after you add fuel.'), findsOneWidget);
     expect(find.byType(TimelineRow), findsNothing);
@@ -71,33 +71,86 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('first gel added in Inventory generates visible schedule', (
+  testWidgets(
+    'first gel added through the picker generates a visible schedule',
+    (tester) async {
+      final storage = FakePlanStorage();
+      final container = await _pump(tester, storage: storage);
+      expect(_planText(_planPrompt), findsOneWidget);
+      expect(find.byType(TimelineRow), findsNothing);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Add product'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('setup.product_search')),
+        'Gel 100',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Maurten Gel 100'));
+      await _settleSave(tester);
+      final products = container
+          .read(plannerNotifierProvider)
+          .requireValue
+          .raceConfig
+          .selectedProducts;
+      expect(products, hasLength(1));
+      expect(products.single.productId, 'maurten-gel-100');
+      expect(products.single.quantity, 1);
+      expect(find.text('Fueling timeline'), findsOneWidget);
+      expect(find.byType(TimelineRow), findsWidgets);
+      expect(find.textContaining('× Maurten Gel 100'), findsWidgets);
+      expect(find.text(_planPrompt), findsNothing);
+      expect(find.text(_exampleButton), findsNothing);
+      expect(find.text('Checks appear after you add fuel.'), findsNothing);
+      expect(storage.lastSaved?.raceConfig.selectedProducts.single.quantity, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('removing the last saved product empties the plan and Checks', (
     tester,
   ) async {
-    final storage = FakePlanStorage();
-    final container = await _pump(tester, storage: storage);
-    expect(find.text(_planPrompt), findsOneWidget);
-    expect(find.byType(TimelineRow), findsNothing);
-    final plus = find.byKey(const Key('inv.maurten-gel-100.plus'));
-    await tester.ensureVisible(plus);
-    await tester.tap(plus);
-    await _settleSave(tester);
-    final products = container
-        .read(plannerNotifierProvider)
-        .requireValue
-        .raceConfig
-        .selectedProducts;
-    expect(products, hasLength(1));
-    expect(products.single.productId, 'maurten-gel-100');
-    expect(products.single.quantity, 1);
-    expect(find.text('Fueling timeline'), findsOneWidget);
+    final seed = PlannerState.seed();
+    final storage = FakePlanStorage()
+      ..loaded = seed.copyWith(
+        raceConfig: seed.raceConfig.copyWith(
+          selectedProducts: const [
+            ProductSelection(productId: 'maurten-gel-100', quantity: 1),
+          ],
+        ),
+      );
+    await _pump(tester, storage: storage);
     expect(find.byType(TimelineRow), findsWidgets);
-    expect(find.textContaining('× Maurten Gel 100'), findsWidgets);
-    expect(find.text(_planPrompt), findsNothing);
+    await tester.tap(find.byTooltip('Remove Maurten Gel 100'));
+    await _settleSave(tester);
+    expect(find.byType(TimelineRow), findsNothing);
+    expect(_planText(_planPrompt).hitTestable(), findsOneWidget);
+    expect(find.text('Checks appear after you add fuel.'), findsOneWidget);
+    expect(storage.lastSaved?.raceConfig.selectedProducts, isEmpty);
+  });
+
+  testWidgets('an unavailable saved product is visible without a schedule', (
+    tester,
+  ) async {
+    final seed = PlannerState.seed();
+    final saved = seed.copyWith(
+      raceConfig: seed.raceConfig.copyWith(
+        selectedProducts: const [
+          ProductSelection(productId: 'missing-gel', quantity: 2),
+        ],
+      ),
+    );
+    final storage = FakePlanStorage()..loaded = saved;
+    final container = await _pump(tester, storage: storage);
+    expect(find.text('Unavailable product'), findsOneWidget);
+    expect(find.byTooltip('Remove missing-gel'), findsOneWidget);
+    expect(_planText(_planPrompt), findsOneWidget);
     expect(find.text(_exampleButton), findsNothing);
-    expect(find.text('Checks appear after you add fuel.'), findsNothing);
-    expect(storage.lastSaved?.raceConfig.selectedProducts.single.quantity, 1);
-    expect(tester.takeException(), isNull);
+    expect(find.text('Checks appear after you add fuel.'), findsOneWidget);
+    expect(
+      container.read(plannerNotifierProvider).requireValue.toJson(),
+      saved.toJson(),
+    );
+    expect(storage.saveCount, 0);
   });
 
   testWidgets('untouched empty setup loads and saves named example directly', (
@@ -182,24 +235,20 @@ void main() {
   testWidgets('initial mobile Setup tab visibly explains how to add fuel', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      storage: FakePlanStorage(),
-      size: const Size(700, 1000),
-    );
+    await _pump(tester, storage: FakePlanStorage(), size: const Size(390, 844));
     expect(find.byType(TabBar), findsOneWidget);
+    expect(find.text(_planPrompt).hitTestable(), findsOneWidget);
     expect(
-      find
-          .text('Add a product in Inventory to generate your plan.')
-          .hitTestable(),
+      find.widgetWithText(OutlinedButton, 'Add product').hitTestable(),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('setup.race_name')).hitTestable(),
+      find.byKey(const Key('setup.duration_hours')).hitTestable(),
       findsOneWidget,
     );
     await tester.tap(find.widgetWithText(Tab, 'Plan'));
     await tester.pumpAndSettle();
+    expect(_planText(_planPrompt).hitTestable(), findsOneWidget);
     expect(find.text(_exampleButton).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

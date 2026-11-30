@@ -1,4 +1,4 @@
-// ABOUTME: Setup rail — left pane. Race / strategy / inventory / aid-stations.
+// ABOUTME: Setup rail for essential inputs, the working kit, and optional refinements.
 // ABOUTME: All inputs route through PlannerNotifier; recompute is automatic.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +14,7 @@ import '../util/units.dart';
 import '../widgets/aid_station_row.dart';
 import '../widgets/field_shell.dart';
 import '../widgets/inventory_row.dart';
+import '../widgets/product_picker.dart';
 import '../widgets/seg_control.dart';
 import '../widgets/text_input.dart';
 
@@ -80,27 +81,63 @@ class _RailBody extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Head
             Padding(
-              padding: const EdgeInsets.only(bottom: 18),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('01 / SETUP', style: BonkType.railEyebrow),
                   const SizedBox(height: 4),
                   Text('Race parameters', style: BonkType.railTitle),
-                  const SizedBox(height: 4),
-                  Text(
-                    state.hasConfiguredFuel
-                        ? 'Tune inputs. Plan recomputes live.'
-                        : 'Add a product in Inventory to generate your plan.',
-                    style: BonkType.railSub,
-                  ),
                 ],
               ),
             ),
             const Divider(height: 1, color: BonkTokens.rule),
-            const _SectionLabel(label: 'RACE'),
+            const _SectionLabel(label: 'Essentials'),
+            const _DurationRow(),
+            const SizedBox(height: 12),
+            const _BodyMassField(),
+            const SizedBox(height: 12),
+            BonkFieldShell(
+              label:
+                  'Target intake — ${state.raceConfig.targetCarbsGPerHr.round()} g/hr',
+              child: Slider(
+                min: 30,
+                max: 120,
+                divisions: 18,
+                value: state.raceConfig.targetCarbsGPerHr.clamp(30.0, 120.0),
+                onChanged: (v) => notifier.updateRaceConfig(
+                  (c) => c.copyWith(targetCarbsGPerHr: v),
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: BonkTokens.rule),
+            const _KitSection(),
+            const Divider(height: 1, color: BonkTokens.rule),
+            const _RefineSection(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RefineSection extends ConsumerWidget {
+  const _RefineSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(plannerNotifierProvider).requireValue;
+    final notifier = ref.read(plannerNotifierProvider.notifier);
+    return ExpansionTile(
+      title: Text('Refine', style: BonkType.sectionLabel),
+      tilePadding: EdgeInsets.zero,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             BonkFieldShell(
               label: 'Name',
               // No labelText: BonkFieldShell renders the canonical label
@@ -116,9 +153,7 @@ class _RailBody extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 12),
-            const _DurationRow(),
-            const SizedBox(height: 12),
-            const _BodyMassAndDistanceRow(),
+            const _TotalDistanceField(),
             const SizedBox(height: 12),
             BonkFieldShell(
               label: 'Discipline',
@@ -134,21 +169,6 @@ class _RailBody extends ConsumerWidget {
                 ],
                 onChanged: (d) =>
                     notifier.updateRaceConfig((c) => c.copyWith(discipline: d)),
-              ),
-            ),
-            const Divider(height: 1, color: BonkTokens.rule),
-            const _SectionLabel(label: 'CARB STRATEGY'),
-            BonkFieldShell(
-              label:
-                  'Target intake — ${state.raceConfig.targetCarbsGPerHr.round()} g/hr',
-              child: Slider(
-                min: 30,
-                max: 120,
-                divisions: 18,
-                value: state.raceConfig.targetCarbsGPerHr.clamp(30.0, 120.0),
-                onChanged: (v) => notifier.updateRaceConfig(
-                  (c) => c.copyWith(targetCarbsGPerHr: v),
-                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -182,66 +202,133 @@ class _RailBody extends ConsumerWidget {
                     notifier.updateRaceConfig((c) => c.copyWith(strategy: s)),
               ),
             ),
-            const Divider(height: 1, color: BonkTokens.rule),
-            const _InventorySection(),
-            const Divider(height: 1, color: BonkTokens.rule),
+            const SizedBox(height: 12),
+            BonkFieldShell(
+              label: 'Unit system',
+              child: BonkSegControl<UnitSystem>(
+                value: state.athleteProfile.unitSystem,
+                options: const [
+                  (UnitSystem.metric, 'Metric'),
+                  (UnitSystem.imperial, 'Imperial'),
+                ],
+                onChanged: (units) => notifier.updateAthleteProfile(
+                  (profile) => profile.copyWith(unitSystem: units),
+                ),
+              ),
+            ),
             const _AidStationsSection(),
           ],
         ),
-      ),
+      ],
     );
   }
 }
 
-class _InventorySection extends ConsumerWidget {
-  const _InventorySection();
+class _KitSection extends ConsumerWidget {
+  const _KitSection();
+
+  Future<void> _addProduct(
+    BuildContext context,
+    WidgetRef ref,
+    List<Product> available,
+  ) async {
+    final productId = await showDialog<String>(
+      context: context,
+      builder: (_) => ProductPicker(products: available),
+    );
+    if (!context.mounted || productId == null) return;
+
+    final current = ref.read(plannerNotifierProvider).value;
+    if (current == null ||
+        current.raceConfig.selectedProducts.any(
+          (s) => s.productId == productId,
+        )) {
+      return;
+    }
+    ref
+        .read(plannerNotifierProvider.notifier)
+        .updateRaceConfig(
+          (config) => config.copyWith(
+            selectedProducts: [
+              ...config.selectedProducts,
+              ProductSelection(productId: productId, quantity: 1),
+            ],
+          ),
+        );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(plannerNotifierProvider).requireValue;
+    final selections = state.raceConfig.selectedProducts;
     final notifier = ref.read(plannerNotifierProvider.notifier);
     final library = ref.watch(productLibraryProvider);
-    final selections = state.raceConfig.selectedProducts;
-    final totalCount = selections.fold<int>(0, (a, s) => a + s.quantity);
+    final products = {for (final product in library) product.id: product};
+    final selectedIds = selections
+        .map((selection) => selection.productId)
+        .toSet();
+    final available = library
+        .where((p) => !selectedIds.contains(p.id))
+        .toList();
+
+    void remove(String productId) => notifier.updateRaceConfig(
+      (config) => config.copyWith(
+        selectedProducts: [
+          for (final selection in config.selectedProducts)
+            if (selection.productId != productId) selection,
+        ],
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionLabel(label: 'INVENTORY ($totalCount items)'),
-        for (final p in library)
-          InventoryRow(
-            product: p,
-            count: selections
-                .firstWhere(
-                  (s) => s.productId == p.id,
-                  orElse: () => ProductSelection(productId: p.id, quantity: 0),
-                )
-                .quantity,
-            onChanged: (n) {
-              // Preserve existing order on increment / decrement.
-              // Removing a count zeroes the entry out; adding a
-              // brand-new one appends.
-              final List<ProductSelection> next;
-              if (n == 0) {
-                next = selections.where((s) => s.productId != p.id).toList();
-              } else if (selections.any((s) => s.productId == p.id)) {
-                next = [
-                  for (final s in selections)
-                    if (s.productId == p.id)
-                      ProductSelection(productId: p.id, quantity: n)
-                    else
-                      s,
-                ];
-              } else {
-                next = [
-                  ...selections,
-                  ProductSelection(productId: p.id, quantity: n),
-                ];
-              }
-              notifier.updateRaceConfig(
-                (c) => c.copyWith(selectedProducts: next),
-              );
-            },
+        const _SectionLabel(label: 'Your kit'),
+        if (!state.hasUsableFuel(library)) ...[
+          Text(
+            'Add products to your kit to generate a plan',
+            style: BonkType.railSub,
           ),
+          const SizedBox(height: 8),
+        ],
+        OutlinedButton.icon(
+          onPressed: () => _addProduct(context, ref, available),
+          icon: const Icon(Icons.add),
+          label: const Text('Add product'),
+        ),
+        for (final selection in selections)
+          if (products[selection.productId] case final Product product)
+            InventoryRow(
+              product: product,
+              count: selection.quantity,
+              onChanged: (quantity) => notifier.updateRaceConfig(
+                (config) => config.copyWith(
+                  selectedProducts: [
+                    for (final entry in config.selectedProducts)
+                      if (entry.productId == selection.productId)
+                        ProductSelection(
+                          productId: entry.productId,
+                          quantity: quantity,
+                        )
+                      else
+                        entry,
+                  ],
+                ),
+              ),
+              onRemove: () => remove(selection.productId),
+            )
+          else
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Unavailable product'),
+              subtitle: Text('${selection.productId} · ${selection.quantity}'),
+              trailing: IconButton(
+                onPressed: () => remove(selection.productId),
+                tooltip: 'Remove ${selection.productId}',
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ),
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -387,141 +474,124 @@ class _DurationRow extends ConsumerWidget {
   }
 }
 
-class _BodyMassAndDistanceRow extends ConsumerWidget {
-  const _BodyMassAndDistanceRow();
+final _decimalFormatter = FilteringTextInputFormatter.allow(
+  RegExp(r'^\d*\.?\d*$'),
+);
 
-  // End-anchored: single optional decimal point, no trailing characters. The
-  // anchor makes the intent self-documenting.
-  static final _decimalFormatter = FilteringTextInputFormatter.allow(
-    RegExp(r'^\d*\.?\d*$'),
-  );
+class _BodyMassField extends ConsumerWidget {
+  const _BodyMassField();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref
+        .watch(plannerNotifierProvider)
+        .requireValue
+        .athleteProfile;
+    final notifier = ref.read(plannerNotifierProvider.notifier);
+    final isImperial = profile.unitSystem == UnitSystem.imperial;
+    final unit = isImperial ? 'lb' : 'kg';
+    final storedKg = profile.bodyWeightKg;
+    final kg = (storedKg != null && storedKg.isFinite && storedKg > 0)
+        ? storedKg
+        : 70.0;
+
+    return _MeasurementField(
+      inputKey: const Key('setup.body_mass'),
+      label: 'Body mass',
+      unit: unit,
+      value: isImperial ? kgToLb(kg).toStringAsFixed(1) : '${kg.round()}',
+      onChanged: (value) {
+        final typed = double.tryParse(value);
+        if (typed == null || !typed.isFinite || typed <= 0) return;
+        notifier.updateAthleteProfile(
+          (profile) => profile.copyWith(
+            bodyWeightKg: isImperial ? lbToKg(typed) : typed,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TotalDistanceField extends ConsumerWidget {
+  const _TotalDistanceField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(plannerNotifierProvider).requireValue;
     final notifier = ref.read(plannerNotifierProvider.notifier);
     final isImperial = state.athleteProfile.unitSystem == UnitSystem.imperial;
-    final massUnit = isImperial ? 'lb' : 'kg';
-    final distUnit = isImperial ? 'mi' : 'km';
-
-    // Storage stays canonical SI; convert at the I/O boundary only.
-    // Defensive finite-positive guard: even if a non-finite or non-positive
-    // bodyWeightKg slips past the model invariants (release-mode assert
-    // elision, legacy blob loaded pre-finite guard), fall back to a safe
-    // default rather than rendering "NaN" or crashing.
-    final rawKg = state.athleteProfile.bodyWeightKg;
-    final safeKg = (rawKg != null && rawKg.isFinite && rawKg > 0)
-        ? rawKg
-        : 70.0;
-    final massDisplay = isImperial ? kgToLb(safeKg) : safeKg;
-    // Imperial keeps one decimal so the field doesn't overwrite the user's
-    // typed mid-edit precision (e.g. "158.7" lb round-trips to "158.7", not
-    // "159"). Metric uses integer display because kg granularity is coarse
-    // and one-decimal noise would clutter the rail.
-    final massStr = isImperial
-        ? massDisplay.toStringAsFixed(1)
-        : '${massDisplay.round()}';
-
-    final rawKm = state.raceConfig.distanceKm;
-    final safeKm = (rawKm != null && rawKm.isFinite && rawKm > 0)
-        ? rawKm
-        : null;
-    final String distDisplay;
-    if (safeKm == null) {
-      distDisplay = '';
+    final unit = isImperial ? 'mi' : 'km';
+    final km = state.raceConfig.distanceKm;
+    final String display;
+    if (km == null || !km.isFinite || km <= 0) {
+      display = '';
     } else {
-      final shown = isImperial ? kmToMi(safeKm) : safeKm;
-      distDisplay = isImperial ? shown.toStringAsFixed(1) : '${shown.round()}';
+      display = isImperial ? kmToMi(km).toStringAsFixed(1) : '${km.round()}';
     }
 
-    return Row(
+    return _MeasurementField(
+      inputKey: const Key('setup.distance_km'),
+      label: 'Total distance',
+      unit: unit,
+      value: display,
+      onChanged: (value) {
+        if (value.isEmpty) {
+          notifier.updateRaceConfig(
+            (config) => config.copyWith(distanceKm: null),
+          );
+          return;
+        }
+        final typed = double.tryParse(value);
+        if (typed == null || !typed.isFinite) return;
+        notifier.updateRaceConfig(
+          (config) =>
+              config.copyWith(distanceKm: isImperial ? miToKm(typed) : typed),
+        );
+      },
+    );
+  }
+}
+
+class _MeasurementField extends StatelessWidget {
+  final Key inputKey;
+  final String label;
+  final String unit;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  const _MeasurementField({
+    required this.inputKey,
+    required this.label,
+    required this.unit,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => BonkFieldShell(
+    label: '$label ($unit)',
+    child: Row(
       children: [
-        Expanded(
-          child: BonkFieldShell(
-            label: 'Body mass ($massUnit)',
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 64,
-                  child: BonkTextInput(
-                    key: const Key('setup.body_mass'),
-                    value: massStr,
-                    monoFont: true,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [_decimalFormatter],
-                    onChanged: (v) {
-                      final typed = double.tryParse(v);
-                      if (typed == null || typed <= 0) return;
-                      final kg = isImperial ? lbToKg(typed) : typed;
-                      notifier.updateAthleteProfile(
-                        (p) => p.copyWith(bodyWeightKg: kg),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 4),
-                ExcludeSemantics(
-                  child: Text(
-                    massUnit,
-                    style: BonkType.mono(
-                      size: 11,
-                    ).copyWith(color: BonkTokens.ink3),
-                  ),
-                ),
-              ],
-            ),
+        SizedBox(
+          width: 80,
+          child: BonkTextInput(
+            key: inputKey,
+            value: value,
+            monoFont: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [_decimalFormatter],
+            onChanged: onChanged,
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: BonkFieldShell(
-            label: 'Total distance ($distUnit)',
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 64,
-                  child: BonkTextInput(
-                    key: const Key('setup.distance_km'),
-                    value: distDisplay,
-                    monoFont: true,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [_decimalFormatter],
-                    onChanged: (v) {
-                      if (v.isEmpty) {
-                        // Sentinel-aware copyWith: passing null clears the
-                        // field so the user can drop the distance entirely.
-                        notifier.updateRaceConfig(
-                          (c) => c.copyWith(distanceKm: null),
-                        );
-                        return;
-                      }
-                      final typed = double.tryParse(v);
-                      if (typed == null) return;
-                      final km = isImperial ? miToKm(typed) : typed;
-                      notifier.updateRaceConfig(
-                        (c) => c.copyWith(distanceKm: km),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 4),
-                ExcludeSemantics(
-                  child: Text(
-                    distUnit,
-                    style: BonkType.mono(
-                      size: 11,
-                    ).copyWith(color: BonkTokens.ink3),
-                  ),
-                ),
-              ],
-            ),
+        const SizedBox(width: 4),
+        ExcludeSemantics(
+          child: Text(
+            unit,
+            style: BonkType.mono(size: 11).copyWith(color: BonkTokens.ink3),
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 }

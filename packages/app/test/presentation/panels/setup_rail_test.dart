@@ -29,6 +29,7 @@ Future<ProviderContainer> _pump(
   WidgetTester tester, {
   FakePlanStorage? storage,
   bool waitForLoad = true,
+  TextScaler? textScaler,
 }) async {
   final fake = storage ?? FakePlanStorage();
   final container = ProviderContainer(
@@ -42,7 +43,15 @@ Future<ProviderContainer> _pump(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const MaterialApp(home: Scaffold(body: SetupRail())),
+      child: MaterialApp(
+        builder: textScaler == null
+            ? null
+            : (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: child ?? const SizedBox.shrink(),
+              ),
+        home: const Scaffold(body: SetupRail()),
+      ),
     ),
   );
   await tester.pump();
@@ -52,10 +61,83 @@ Future<ProviderContainer> _pump(
 void main() {
   setUpAll(setUpGoogleFontsForTests);
 
+  testWidgets('fresh Setup shows essentials with Refine closed', (
+    tester,
+  ) async {
+    await _pump(tester);
+
+    expect(
+      find.byKey(const Key('setup.duration_hours')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('setup.body_mass')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Target intake — 60 g/hr').hitTestable(), findsOneWidget);
+    expect(find.text('Refine'), findsOneWidget);
+    expect(find.byKey(const Key('setup.race_name')), findsNothing);
+    expect(find.byKey(const Key('setup.distance_km')), findsNothing);
+    expect(find.text('Discipline'), findsNothing);
+    expect(find.text('Distribution'), findsNothing);
+    expect(find.text('Unit system'), findsNothing);
+    expect(find.text('+ Add aid station'), findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
+  });
+
+  testWidgets('Refine preserves edits across collapse and reopen', (
+    tester,
+  ) async {
+    final c = await _pumpTall(tester);
+    await _openRefine(tester);
+    final nameField = find.byKey(const Key('setup.race_name'));
+    await tester.enterText(nameField, 'Spring race');
+    await tester.pump();
+    await tester.tap(find.text('Refine'));
+    await tester.pumpAndSettle();
+    expect(nameField, findsNothing);
+
+    await _openRefine(tester);
+    expect(find.text('Spring race'), findsOneWidget);
+    expect(find.text('Gut-trained ceiling — 60 g/hr'), findsOneWidget);
+    expect(find.text('+ Add aid station'), findsOneWidget);
+    expect(
+      c.read(plannerNotifierProvider).requireValue.raceConfig.name,
+      'Spring race',
+    );
+    await _drainSaveDebounce(tester);
+  });
+
+  testWidgets(
+    'Refine changes units while preserving stored mass and distance',
+    (tester) async {
+      final seed = PlannerState.seed();
+      final storage = FakePlanStorage()
+        ..loaded = seed.copyWith(
+          raceConfig: seed.raceConfig.copyWith(distanceKm: 100.0),
+        );
+      final c = await _pumpTall(tester, storage: storage);
+      await _openRefine(tester);
+      await tester.tap(find.text('Imperial'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Body mass (lb)'), findsOneWidget);
+      expect(find.text('Total distance (mi)'), findsOneWidget);
+      expect(find.text('154.3'), findsOneWidget);
+      expect(find.text('62.1'), findsOneWidget);
+      final state = c.read(plannerNotifierProvider).requireValue;
+      expect(state.athleteProfile.unitSystem, UnitSystem.imperial);
+      expect(state.athleteProfile.bodyWeightKg, 70);
+      expect(state.raceConfig.distanceKm, 100);
+      await _drainSaveDebounce(tester);
+    },
+  );
+
   testWidgets('renders an empty race name field for a fresh plan', (
     tester,
   ) async {
     await _pump(tester);
+    await _openRefine(tester);
     final field = tester.widget<TextField>(
       find.descendant(
         of: find.byKey(const Key('setup.race_name')),
@@ -67,6 +149,7 @@ void main() {
 
   testWidgets('typing in race name updates state', (tester) async {
     await _pump(tester);
+    await _openRefine(tester);
     final field = find.byKey(const Key('setup.race_name'));
     await tester.tap(field);
     await tester.enterText(field, 'New Race Name');
@@ -78,6 +161,7 @@ void main() {
 
   testWidgets('discipline segments include all 5 disciplines', (tester) async {
     await _pump(tester);
+    await _openRefine(tester);
     expect(find.text('MTB XCM'), findsOneWidget);
     expect(find.text('Road'), findsOneWidget);
     expect(find.text('Run'), findsOneWidget);
@@ -109,6 +193,7 @@ void main() {
 
   testWidgets('metric unitSystem renders kg/km labels', (tester) async {
     await _pump(tester);
+    await _openRefine(tester);
     expect(find.text('kg'), findsOneWidget);
     expect(find.text('km'), findsOneWidget);
   });
@@ -122,6 +207,7 @@ void main() {
         ),
       );
     await _pump(tester, storage: fake);
+    await _openRefine(tester);
     expect(find.text('lb'), findsOneWidget);
     expect(find.text('mi'), findsOneWidget);
     expect(find.text('kg'), findsNothing);
@@ -159,6 +245,7 @@ void main() {
         ),
       );
     final c = await _pump(tester, storage: fake);
+    await _openRefine(tester);
     await tester.enterText(find.byKey(const Key('setup.distance_km')), '62');
     await tester.pump();
     expect(
@@ -206,6 +293,7 @@ void main() {
           raceConfig: seed.raceConfig.copyWith(distanceKm: 100.0),
         );
       await _pump(tester, storage: fake);
+      await _openRefine(tester);
       final field = tester.widget<TextField>(
         find.descendant(
           of: find.byKey(const Key('setup.distance_km')),
@@ -228,6 +316,7 @@ void main() {
         ),
       );
     final c = await _pump(tester, storage: fake);
+    await _openRefine(tester);
     await tester.enterText(find.byKey(const Key('setup.distance_km')), '62.5');
     await tester.pump();
     expect(
@@ -268,6 +357,7 @@ void main() {
         ),
       );
     await _pump(tester, storage: fake);
+    await _openRefine(tester);
     expect(
       find.bySemanticsLabel(RegExp(r'Total distance \(mi\)')),
       findsWidgets,
@@ -289,6 +379,7 @@ void main() {
   ) async {
     final handle = tester.ensureSemantics();
     await _pump(tester);
+    await _openRefine(tester);
     expect(
       find.bySemanticsLabel(RegExp(r'Total distance \(km\)')),
       findsWidgets,
@@ -314,6 +405,7 @@ void main() {
 
   testWidgets('valid distance km updates state', (tester) async {
     final c = await _pump(tester);
+    await _openRefine(tester);
     await tester.enterText(find.byKey(const Key('setup.distance_km')), '120');
     await tester.pump();
     expect(
@@ -334,6 +426,7 @@ void main() {
         raceConfig: seed.raceConfig.copyWith(distanceKm: 90.0),
       );
     final c = await _pump(tester, storage: storage);
+    await _openRefine(tester);
     final originalDist = c
         .read(plannerNotifierProvider)
         .requireValue
@@ -378,7 +471,10 @@ void main() {
 
   testWidgets('tapping Run discipline updates state', (tester) async {
     final c = await _pump(tester);
-    await tester.tap(find.text('Run'));
+    await _openRefine(tester);
+    final run = find.text('Run');
+    await tester.ensureVisible(run);
+    await tester.tap(run);
     await tester.pump();
     expect(
       c.read(plannerNotifierProvider).requireValue.raceConfig.discipline,
@@ -391,6 +487,7 @@ void main() {
     tester,
   ) async {
     final c = await _pump(tester);
+    await _openRefine(tester);
     c
         .read(plannerNotifierProvider.notifier)
         .updateRaceConfig((cfg) => cfg.copyWith(name: 'External Change'));
@@ -410,6 +507,7 @@ void main() {
     tester,
   ) async {
     await _pumpTall(tester);
+    await _openRefine(tester);
     expect(find.text('Front-load'), findsOneWidget);
     expect(find.text('Steady'), findsOneWidget);
     expect(find.text('Back-load'), findsOneWidget);
@@ -433,6 +531,7 @@ void main() {
     tester,
   ) async {
     final c = await _pumpTall(tester);
+    await _openRefine(tester);
     final gutSlider = find.byType(Slider).at(1);
     await tester.drag(gutSlider, const Offset(40, 0));
     await tester.pump();
@@ -451,6 +550,7 @@ void main() {
     tester,
   ) async {
     final c = await _pumpTall(tester);
+    await _openRefine(tester);
     await tester.tap(find.text('Front-load'));
     await tester.pump();
     expect(
@@ -460,27 +560,91 @@ void main() {
     await _drainSaveDebounce(tester);
   });
 
-  testWidgets('inventory section lists products from library', (tester) async {
-    await _pumpTall(tester);
-    expect(find.textContaining('Maurten'), findsWidgets);
-  });
-
-  testWidgets('tapping + on a product increments inventory count', (
+  testWidgets('fresh kit can browse, search, and cancel the picker', (
     tester,
   ) async {
     final c = await _pumpTall(tester);
-    final plus = find.byKey(const Key('inv.maurten-160.plus'));
-    expect(plus, findsOneWidget);
-    await tester.tap(plus);
+    expect(find.text('Your kit'), findsOneWidget);
+    expect(find.byKey(const Key('inv.maurten-gel-100.plus')), findsNothing);
+    await _openPicker(tester);
+    expect(find.text('Maurten Gel 100'), findsOneWidget);
+
+    await _searchProducts(tester, 'SCIENCE IN SPORT liquid');
+    expect(find.text('SiS Beta Fuel Drink'), findsOneWidget);
+    expect(find.text('SiS Beta Fuel Gel'), findsNothing);
+
+    await _searchProducts(tester, 'does not exist');
+    expect(find.text('No products found'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('setup.product_search')), findsNothing);
+    expect(_selections(c), isEmpty);
+  });
+
+  testWidgets('saved kit keeps its order through quantity, remove, and add', (
+    tester,
+  ) async {
+    const gel = ProductSelection(productId: 'maurten-gel-100', quantity: 3);
+    const mix = ProductSelection(productId: 'maurten-160', quantity: 2);
+    final seed = PlannerState.seed();
+    final storage = FakePlanStorage()
+      ..loaded = seed.copyWith(
+        raceConfig: seed.raceConfig.copyWith(selectedProducts: [mix, gel]),
+      );
+    final c = await _pumpTall(tester, storage: storage);
+    final mixPlus = find.byKey(const Key('inv.maurten-160.plus'));
+    final gelPlus = find.byKey(const Key('inv.maurten-gel-100.plus'));
+    expect(
+      tester.getTopLeft(mixPlus).dy,
+      lessThan(tester.getTopLeft(gelPlus).dy),
+    );
+    expect(_selections(c), [mix, gel]);
+    await tester.tap(mixPlus);
     await tester.pump();
-    final updatedCount = c
-        .read(plannerNotifierProvider)
-        .requireValue
-        .raceConfig
-        .selectedProducts
-        .firstWhere((s) => s.productId == 'maurten-160')
-        .quantity;
-    expect(updatedCount, 1);
+    const updatedMix = ProductSelection(productId: 'maurten-160', quantity: 3);
+    expect(_selections(c), [updatedMix, gel]);
+
+    await _openPicker(tester);
+    await _searchProducts(tester, 'drink mix 160');
+    expect(find.text('No products found'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Remove Maurten Drink Mix 160'));
+    await tester.pumpAndSettle();
+    expect(_selections(c), [gel]);
+    await _openPicker(tester);
+    await _searchProducts(tester, 'drink mix 160');
+    await tester.tap(find.text('Maurten Drink Mix 160'));
+    await tester.pumpAndSettle();
+    const readdedMix = ProductSelection(productId: 'maurten-160', quantity: 1);
+    expect(_selections(c), [gel, readdedMix]);
+    expect(
+      tester.getTopLeft(gelPlus).dy,
+      lessThan(tester.getTopLeft(mixPlus).dy),
+    );
+    await _drainSaveDebounce(tester);
+    expect(storage.lastSaved?.raceConfig.selectedProducts, [gel, readdedMix]);
+  });
+
+  testWidgets('search and selected rows fit a narrow rail at 200% text size', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pump(tester, textScaler: const TextScaler.linear(2));
+    await _openPicker(tester);
+    await _searchProducts(tester, 'PF 30 Gel');
+    await tester.tap(find.text('Precision Fuel PF 30 Gel'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byTooltip('Remove Precision Fuel PF 30 Gel'),
+    );
+    expect(
+      find.byTooltip('Remove Precision Fuel PF 30 Gel').hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
     await _drainSaveDebounce(tester);
   });
 
@@ -488,6 +652,7 @@ void main() {
     tester,
   ) async {
     final c = await _pumpTall(tester);
+    await _openRefine(tester);
     final originalCount = c
         .read(plannerNotifierProvider)
         .requireValue
@@ -519,6 +684,7 @@ void main() {
         raceConfig: seed.raceConfig.copyWith(aidStations: const []),
       );
     await _pumpTall(tester, storage: fake);
+    await _openRefine(tester);
     expect(find.textContaining('carrying everything'), findsOneWidget);
   });
 
@@ -544,6 +710,7 @@ void main() {
       ),
     );
     await tester.pump();
+    await _openRefine(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -606,4 +773,26 @@ Future<ProviderContainer> _pumpTall(
   await tester.binding.setSurfaceSize(const Size(360, 2400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   return _pump(tester, storage: storage);
+}
+
+Future<void> _openRefine(WidgetTester tester) async {
+  final refine = find.text('Refine');
+  await tester.ensureVisible(refine);
+  await tester.tap(refine);
+  await tester.pumpAndSettle();
+}
+
+List<ProductSelection> _selections(ProviderContainer c) =>
+    c.read(plannerNotifierProvider).requireValue.raceConfig.selectedProducts;
+
+Future<void> _openPicker(WidgetTester tester) async {
+  final add = find.widgetWithText(OutlinedButton, 'Add product');
+  await tester.ensureVisible(add);
+  await tester.tap(add);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _searchProducts(WidgetTester tester, String query) async {
+  await tester.enterText(find.byKey(const Key('setup.product_search')), query);
+  await tester.pumpAndSettle();
 }

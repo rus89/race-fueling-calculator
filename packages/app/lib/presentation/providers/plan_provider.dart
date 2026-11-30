@@ -1,4 +1,4 @@
-// ABOUTME: Generates a fueling plan when the working setup has configured fuel.
+// ABOUTME: Generates a fueling plan when the working setup has usable fuel.
 // ABOUTME: Distinguishes an empty kit from loading and plan errors.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,7 +16,7 @@ final planProvider = Provider<AsyncValue<FuelingPlan?>>((ref) {
   final asyncState = ref.watch(plannerNotifierProvider);
   final library = ref.watch(productLibraryProvider);
   return asyncState.unwrapPrevious().whenData((state) {
-    if (!state.hasConfiguredFuel) return null;
+    if (!state.hasUsableFuel(library)) return null;
     return generatePlan(state.raceConfig, state.athleteProfile, library);
   });
 });

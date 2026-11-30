@@ -76,6 +76,18 @@ class PlannerState {
       raceConfig.selectedProducts.isNotEmpty ||
       raceConfig.aidStations.any((station) => station.refill.isNotEmpty);
 
+  /// Whether a starting serving or refill resolves to a product in the library.
+  bool hasUsableFuel(Iterable<Product> products) {
+    final ids = products.map((product) => product.id).toSet();
+    return raceConfig.selectedProducts.any(
+          (selection) =>
+              selection.quantity > 0 && ids.contains(selection.productId),
+        ) ||
+        raceConfig.aidStations.any(
+          (station) => station.refill.any(ids.contains),
+        );
+  }
+
   /// Saved states from earlier versions can also carry the seed marker.
   bool get isUntouchedSeed {
     final seed = PlannerState.seed();

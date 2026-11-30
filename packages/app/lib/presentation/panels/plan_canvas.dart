@@ -59,7 +59,9 @@ class PlanCanvas extends ConsumerWidget {
           config: plan?.raceConfig ?? state.raceConfig,
           products: products,
           gutWarningThreshold: state.athleteProfile.gutWarningThresholdGPerHr,
-          onLoadExample: () => _loadExample(context, ref, state),
+          onLoadExample: state.hasConfiguredFuel
+              ? null
+              : () => _loadExample(context, ref, state),
         ),
       ),
     );
@@ -104,7 +106,7 @@ class _Body extends StatelessWidget {
   final RaceConfig config;
   final double gutWarningThreshold;
   final List<Product> products;
-  final VoidCallback onLoadExample;
+  final VoidCallback? onLoadExample;
   const _Body({
     required this.plan,
     required this.config,
@@ -171,9 +173,15 @@ class _Body extends StatelessWidget {
             ),
           const SizedBox(height: 22),
           if (plan == null)
-            _EmptyState(onLoadExample: onLoadExample)
+            _EmptyState(
+              guidance: 'Add products to your kit to generate a plan',
+              onLoadExample: onLoadExample,
+            )
           else if (!hasSchedule)
-            const _EmptyState()
+            const _EmptyState(
+              guidance:
+                  'Set a duration and add at least one product in Setup to compute your plan.',
+            )
           else ...[
             _StatsGrid(plan: plan, target: config.targetCarbsGPerHr),
             const SizedBox(height: 28),
@@ -336,18 +344,15 @@ class _StatsGrid extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
+  final String guidance;
   final VoidCallback? onLoadExample;
-  const _EmptyState({this.onLoadExample});
+  const _EmptyState({required this.guidance, this.onLoadExample});
 
   @override
   Widget build(BuildContext context) {
-    final subhead = onLoadExample == null
-        ? 'Set a duration and add at least one product in Setup to compute '
-              'your plan.'
-        : 'Add a product in Setup → Inventory to generate your plan.';
     return Semantics(
       container: true,
-      label: 'No plan yet. $subhead',
+      label: 'No plan yet. $guidance',
       child: Padding(
         padding: const EdgeInsets.only(top: 12),
         child: Column(
@@ -365,7 +370,7 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 6),
             ExcludeSemantics(
               child: Text(
-                subhead,
+                guidance,
                 style: BonkType.sans(size: 13).copyWith(color: BonkTokens.ink2),
               ),
             ),

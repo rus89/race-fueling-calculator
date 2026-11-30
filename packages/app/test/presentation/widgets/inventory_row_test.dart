@@ -1,5 +1,5 @@
 // ABOUTME: Widget tests for InventoryRow — kind-dot Semantics, ratio formatting,
-// ABOUTME: brand-null fallback, caffeine row conditional, type label append.
+// ABOUTME: Covers serving info and the named remove action.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:race_fueling_app/domain/domain.dart';
@@ -23,8 +23,9 @@ void main() {
             carbsPerServing: 25,
             glucoseGrams: 25,
           ),
-          count: 0,
+          count: 1,
           onChanged: (_) {},
+          onRemove: () {},
         ),
       ),
     );
@@ -45,8 +46,9 @@ void main() {
             glucoseGrams: 50,
             fructoseGrams: 30,
           ),
-          count: 0,
+          count: 1,
           onChanged: (_) {},
+          onRemove: () {},
         ),
       ),
     );
@@ -63,8 +65,9 @@ void main() {
             type: ProductType.gel,
             carbsPerServing: 25,
           ),
-          count: 0,
+          count: 1,
           onChanged: (_) {},
+          onRemove: () {},
         ),
       ),
     );
@@ -82,8 +85,9 @@ void main() {
             type: ProductType.gel,
             carbsPerServing: 25,
           ),
-          count: 0,
+          count: 1,
           onChanged: (_) {},
+          onRemove: () {},
         ),
       ),
     );
@@ -103,8 +107,9 @@ void main() {
             type: ProductType.gel,
             carbsPerServing: 25,
           ),
-          count: 0,
+          count: 1,
           onChanged: (_) {},
+          onRemove: () {},
         ),
       ),
     );
@@ -124,12 +129,38 @@ void main() {
             type: ProductType.liquid,
             carbsPerServing: 80,
           ),
-          count: 0,
+          count: 1,
           onChanged: (_) {},
+          onRemove: () {},
         ),
       ),
     );
     expect(find.bySemanticsLabel('Liquid'), findsOneWidget);
     handle.dispose();
+  });
+
+  testWidgets('last serving stays in the kit until the remove action', (
+    tester,
+  ) async {
+    var removed = false;
+    await tester.pumpWidget(
+      wrap(
+        InventoryRow(
+          product: Product(
+            id: 'gel',
+            name: 'Test Gel',
+            type: ProductType.gel,
+            carbsPerServing: 25,
+          ),
+          count: 1,
+          onChanged: (_) => fail('quantity must stay positive'),
+          onRemove: () => removed = true,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('inv.gel.minus')));
+    expect(removed, isFalse);
+    await tester.tap(find.byTooltip('Remove Test Gel'));
+    expect(removed, isTrue);
   });
 }
