@@ -331,7 +331,7 @@ void main() {
   );
 
   group('FuelingPlan', () {
-    test('JSON round-trip', () {
+    test('JSON round-trip accepts a plan saved before timed actions', () {
       final plan = FuelingPlan(
         raceConfig: testConfig,
         entries: [
@@ -357,11 +357,15 @@ void main() {
         ),
         warnings: [Warning(severity: Severity.advisory, message: 'Test')],
       );
-      final json = plan.toJson();
+      final json = plan.toJson()
+        ..remove('events')
+        ..remove('drinks');
       final restored = FuelingPlan.fromJson(json);
       expect(restored.raceConfig.name, 'Test Race');
       expect(restored.entries.length, 1);
       expect(restored.warnings.length, 1);
+      expect(restored.events, isEmpty);
+      expect(restored.drinks, isEmpty);
     });
   });
 }

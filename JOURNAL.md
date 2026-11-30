@@ -1384,3 +1384,11 @@ Friends/family beta lands on Cloudflare Pages via the auto-issued `*.pages.dev` 
 The hooks use each client’s edit payload to check protected paths and format touched Dart files. Workspace analysis and tests in core, CLI, and app run before agent commits.
 
 Workspace analysis, 272 core tests, 279 CLI tests, and 13 hook cases passed. The activation script produced a fresh clone with ten valid symlinks. Flutter’s test runner was blocked by the session’s loopback socket restrictions.
+
+## 2026-11-30 — Release A first timeline slice
+
+The Andalucía Bike Race Stage 3 example covers 90 km in 4 hours 30 minutes. Flutter now shows five timed solid actions, five sip windows, and the two aid stops. The action amounts account for all 357 g in the plan summary.
+
+`FuelingPlan.events` and `FuelingPlan.drinks` expose the allocator's timed actions. The existing slot entries support the CLI and validator during the rollout. Drink rows show the fraction of one mixed serving the allocator credited. A refill can supply the first sip window that starts at or after pickup.
+
+Workspace analysis was clean. All 274 core, 279 CLI, and 312 Flutter tests passed. `flutter build web --release --no-pub --no-web-resources-cdn` produced `packages/app/build/web`. A fresh Chrome profile loaded the build and rendered the timed actions in order with no missing local assets or browser exceptions. Flutter reported a Cupertino icon-font warning during the build.

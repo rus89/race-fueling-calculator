@@ -1,7 +1,9 @@
 // ABOUTME: Integration tests for the full plan generation pipeline.
 // ABOUTME: Verifies that generatePlan produces correct timelines, totals, and warnings.
 import 'package:test/test.dart';
+import 'package:race_fueling_core/src/data/built_in_products.dart';
 import 'package:race_fueling_core/src/engine/plan_engine.dart';
+import 'package:race_fueling_core/src/models/fueling_plan.dart';
 import 'package:race_fueling_core/src/models/product.dart';
 import 'package:race_fueling_core/src/models/athlete_profile.dart';
 import 'package:race_fueling_core/src/models/race_config.dart';
@@ -25,6 +27,95 @@ void main() {
   );
 
   group('generatePlan', () {
+    test('schedules solid actions and drink windows for a 90 km XCM race', () {
+      // Match the Andalucía example loaded by the Flutter planner.
+      const config = RaceConfig(
+        name: 'Andalucía Bike Race — Stage 3',
+        duration: Duration(hours: 4, minutes: 30),
+        distanceKm: 90,
+        timelineMode: TimelineMode.timeBased,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 80,
+        strategy: Strategy.steady,
+        discipline: Discipline.xcm,
+        selectedProducts: [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 2),
+          ProductSelection(productId: 'maurten-160', quantity: 4),
+          ProductSelection(productId: 'maurten-gel-100-caf', quantity: 2),
+          ProductSelection(productId: 'precision-pf30-gel', quantity: 2),
+          ProductSelection(productId: 'clif-bloks', quantity: 1),
+        ],
+        aidStations: [
+          AidStation(timeMinutes: 90, refill: ['sis-beta-fuel-drink']),
+          AidStation(
+            timeMinutes: 180,
+            refill: ['sis-beta-fuel-drink', 'maurten-gel-100-caf'],
+          ),
+        ],
+      );
+      final plan = generatePlan(config, profile, builtInProducts);
+
+      expect(
+        plan.events.map(
+          (e) => (e.time.inMinutes, e.productId, e.portion, e.carbs),
+        ),
+        [
+          (45, 'clif-bloks', 1, 24),
+          (90, 'maurten-gel-100-caf', 1, 25),
+          (150, 'maurten-gel-100-caf', 1, 25),
+          (195, 'maurten-gel-100-caf', 1, 25),
+          (255, 'precision-pf30-gel', 1, 30),
+        ],
+      );
+
+      expect(plan.drinks.map((d) => d.productId), [
+        'sis-beta-fuel-drink',
+        'maurten-160',
+      ]);
+      final bottles = plan.drinks.expand((d) => d.bottles);
+      expect(
+        bottles.map(
+          (b) =>
+              (b.startTime.inMinutes, b.endTime.inMinutes, b.portion, b.carbs),
+        ),
+        [
+          (0, 60, 0.65, 52),
+          (60, 120, 0.65, 52),
+          (120, 180, 0.65, 52),
+          (180, 240, 0.65, 52),
+          (240, 270, 0.5, 20),
+        ],
+      );
+      expect(plan.summary.totalCarbs, 357);
+      expect(FuelingPlan.fromJson(plan.toJson()), plan);
+    });
+
+    test('opens an aid-station bottle only after it can be collected', () {
+      const config = RaceConfig(
+        name: 'XCM with one bottle hand-up',
+        duration: Duration(minutes: 105),
+        timelineMode: TimelineMode.timeBased,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 80,
+        strategy: Strategy.steady,
+        discipline: Discipline.xcm,
+        selectedProducts: [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+        ],
+        aidStations: [
+          AidStation(timeMinutes: 83, refill: ['sis-beta-fuel-drink']),
+        ],
+      );
+      final plan = generatePlan(config, profile, builtInProducts);
+      expect(
+        plan.drinks.single.bottles.map(
+          (b) => (b.startTime.inMinutes, b.endTime.inMinutes, b.carbs),
+        ),
+        [(0, 60, 52), (90, 105, 13)],
+      );
+      expect(plan.summary.totalCarbs, 65);
+    });
+
     test('simple 2-hour race with steady strategy', () {
       final config = RaceConfig(
         name: 'Test Race',

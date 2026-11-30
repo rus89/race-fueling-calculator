@@ -1,0 +1,43 @@
+// ABOUTME: Defines a timed solid-fuel action in a generated race plan.
+// ABOUTME: Carries the portion and nutrition to display with the instruction.
+import 'package:equatable/equatable.dart';
+import 'package:json_annotation/json_annotation.dart';
+
+import 'duration_converter.dart';
+
+part 'fuel_event.g.dart';
+
+@JsonSerializable()
+class FuelEvent extends Equatable {
+  @JsonKey(fromJson: durationFromJson, toJson: durationToJson)
+  final Duration time;
+  final String productId;
+  final String productName;
+  final double portion;
+  final double carbs;
+  final double caffeineMg;
+
+  const FuelEvent({
+    required this.time,
+    required this.productId,
+    required this.productName,
+    required this.portion,
+    required this.carbs,
+    required this.caffeineMg,
+  });
+
+  factory FuelEvent.fromJson(Map<String, dynamic> json) =>
+      _$FuelEventFromJson(json);
+
+  Map<String, dynamic> toJson() => _$FuelEventToJson(this);
+
+  @override
+  List<Object?> get props => [
+    time,
+    productId,
+    productName,
+    portion,
+    carbs,
+    caffeineMg,
+  ];
+}

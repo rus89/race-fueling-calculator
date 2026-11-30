@@ -1,15 +1,15 @@
-// ABOUTME: Center pane — race title, 6 stat cards, vertical timeline.
+// ABOUTME: Center pane with race stats and a timeline of timed fueling actions.
 // ABOUTME: Reads plannerNotifierProvider + planProvider; surfaces AsyncError.
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:race_fueling_core/core.dart';
 
 import '../../data/plan_storage.dart';
-import '../../domain/planner_state.dart';
+import '../../domain/domain.dart';
 import '../providers/plan_provider.dart';
 import '../providers/planner_notifier.dart';
-import '../providers/product_library_provider.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../widgets/stat_card.dart';
@@ -37,7 +37,7 @@ class PlanCanvas extends ConsumerWidget {
         ),
       ),
       error: (e, st) => _ErrorFallback(error: e),
-      data: (state) => asyncPlan.when(
+      data: (_) => asyncPlan.when(
         loading: () => Center(
           child: Semantics(
             liveRegion: true,
@@ -46,22 +46,20 @@ class PlanCanvas extends ConsumerWidget {
           ),
         ),
         error: (e, st) => _ErrorFallback(error: e),
-        data: (plan) => _Body(state: state, plan: plan),
+        data: (plan) => _Body(plan: plan),
       ),
     );
   }
 }
 
-class _Body extends ConsumerWidget {
-  final PlannerState state;
+class _Body extends StatelessWidget {
   final FuelingPlan plan;
-  const _Body({required this.state, required this.plan});
+  const _Body({required this.plan});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final library = ref.watch(productLibraryProvider);
-    final productsById = {for (final p in library) p.id: p};
-    final isEmpty = plan.entries.isEmpty;
+  Widget build(BuildContext context) {
+    final config = plan.raceConfig;
+    final isEmpty = plan.events.isEmpty && plan.drinks.isEmpty;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 80),
@@ -73,9 +71,7 @@ class _Body extends ConsumerWidget {
           Semantics(
             header: true,
             child: Text(
-              state.raceConfig.name.isEmpty
-                  ? 'Untitled race'
-                  : state.raceConfig.name,
+              config.name.isEmpty ? 'Untitled race' : config.name,
               style: BonkType.sans(
                 size: 32,
                 w: FontWeight.w600,
@@ -88,9 +84,9 @@ class _Body extends ConsumerWidget {
           if (isEmpty)
             const _EmptyState()
           else ...[
-            _StatsGrid(plan: plan, target: state.raceConfig.targetCarbsGPerHr),
+            _StatsGrid(plan: plan, target: config.targetCarbsGPerHr),
             const SizedBox(height: 28),
-            _Timeline(plan: plan, state: state, productsById: productsById),
+            _Timeline(plan: plan),
           ],
         ],
       ),
@@ -194,9 +190,13 @@ class _StatsGrid extends StatelessWidget {
       ),
       StatCard(
         label: 'Items',
-        value: plan.entries
-            .fold<int>(0, (a, e) => a + e.products.length)
-            .toString(),
+        value:
+            (plan.events.length +
+                    plan.drinks.fold<int>(
+                      0,
+                      (count, drink) => count + drink.bottles.length,
+                    ))
+                .toString(),
       ),
     ];
     // Cards have varying intrinsic heights (the hero card uses statHero at
@@ -240,11 +240,6 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Empty-state fires when plan.entries is empty — in practice when the
-    // user has cleared duration or hasn't started yet. F1c review HIGH#1
-    // removed the destructive "Reset to seed plan" button (it overwrote
-    // healthy in-progress work) and replaced it with copy that points the
-    // user at the Setup rail/tab where they can actually fix the cause.
     const subhead =
         'Set a duration and add at least one product in Setup to compute '
         'your plan.';
@@ -281,74 +276,49 @@ class _EmptyState extends StatelessWidget {
 
 class _Timeline extends StatelessWidget {
   final FuelingPlan plan;
-  final PlannerState state;
-  final Map<String, Product> productsById;
-  const _Timeline({
-    required this.plan,
-    required this.state,
-    required this.productsById,
-  });
+  const _Timeline({required this.plan});
 
   @override
   Widget build(BuildContext context) {
-    final stepHrs = (state.raceConfig.intervalMinutes ?? 15) / 60.0;
-    final perStepTarget = state.raceConfig.targetCarbsGPerHr * stepHrs;
-    final peak = plan.entries.isEmpty
-        ? perStepTarget
-        : [
-            ...plan.entries.map((e) => e.carbsTotal),
-            perStepTarget * 1.2,
-          ].reduce((a, b) => a > b ? a : b);
+    final rows = SplayTreeMap<Duration, List<TimelineRow>>();
+    void add(TimelineRow row) => rows.putIfAbsent(row.time, () => []).add(row);
 
-    return Container(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: BonkTokens.rule)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                const SizedBox(width: 64),
-                SizedBox(
-                  width: 160,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '0g',
-                        style: BonkType.mono(
-                          size: 9.5,
-                        ).copyWith(color: BonkTokens.ink3),
-                      ),
-                      Text(
-                        '${(peak / 2).round()}g',
-                        style: BonkType.mono(
-                          size: 9.5,
-                        ).copyWith(color: BonkTokens.ink3),
-                      ),
-                      Text(
-                        '${peak.round()}g',
-                        style: BonkType.mono(
-                          size: 9.5,
-                        ).copyWith(color: BonkTokens.ink3),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    final config = plan.raceConfig;
+    final durationMin = config.duration.inMinutes;
+    for (final station in config.aidStations) {
+      final minute = projectAidStationMin(
+        station,
+        totalKm: config.distanceKm,
+        durationMin: durationMin,
+      );
+      if (minute != null && minute > 0 && minute <= durationMin) {
+        add(
+          TimelineRow.aidStation(
+            Duration(minutes: minute),
+            station.refill.length,
           ),
-          for (final entry in plan.entries)
-            TimelineRow(
-              entry: entry,
-              targetG: perStepTarget,
-              peakG: peak,
-              productsById: productsById,
-            ),
-        ],
-      ),
+        );
+      }
+    }
+    for (final drink in plan.drinks) {
+      for (final bottle in drink.bottles) {
+        add(TimelineRow.sip(drink, bottle));
+      }
+    }
+    for (final event in plan.events) {
+      add(TimelineRow.fuel(event));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('Fueling timeline', style: BonkType.railTitle),
+        ),
+        const Divider(height: BonkTokens.space12, color: BonkTokens.rule),
+        ...rows.values.expand((group) => group),
+      ],
     );
   }
 }

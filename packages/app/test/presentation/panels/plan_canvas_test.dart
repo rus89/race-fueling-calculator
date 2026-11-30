@@ -1,11 +1,12 @@
 // ABOUTME: Widget tests for PlanCanvas — header stats and timeline rendering.
-// ABOUTME: Asserts the 6 stat-card labels, race title, and at least one row.
+// ABOUTME: Checks plan actions, headline stats, race title, and recovery states.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:race_fueling_app/data/plan_storage.dart';
+import 'package:race_fueling_app/domain/domain.dart';
 import 'package:race_fueling_app/domain/planner_state.dart';
 import 'package:race_fueling_app/presentation/panels/plan_canvas.dart';
 import 'package:race_fueling_app/presentation/providers/plan_storage_provider.dart';
@@ -49,6 +50,48 @@ void main() {
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     expect(find.text('Andalucía Bike Race — Stage 3'), findsOneWidget);
+  });
+
+  testWidgets('shows timed sip windows and whole gels for the XCM example', (
+    tester,
+  ) async {
+    await sizeCanvas(tester);
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(wrap(FakePlanStorage()));
+    await tester.pumpAndSettle();
+
+    final firstBottle = find.bySemanticsLabel(
+      '00:00 to 01:00. Sip SiS Beta Fuel Drink. 65% of a serving · 52 g carbs',
+    );
+    final firstGel = find.bySemanticsLabel(
+      '01:30. Take 1 × Maurten Gel 100 CAF 100. 25 g carbs · 100 mg caffeine',
+    );
+    final aidStop = find.bySemanticsLabel(
+      '01:30. Aid station. Collect 1 refill item',
+    );
+    final lastBottle = find.bySemanticsLabel(
+      '04:00 to 04:30. Sip Maurten Drink Mix 160. 50% of a serving · 20 g carbs',
+    );
+
+    expect(firstBottle, findsOneWidget);
+    expect(firstGel, findsOneWidget);
+    expect(aidStop, findsOneWidget);
+    expect(lastBottle, findsOneWidget);
+    expect(
+      tester.getTopLeft(firstBottle).dy,
+      lessThan(tester.getTopLeft(firstGel).dy),
+    );
+    expect(
+      tester.getTopLeft(firstGel).dy,
+      lessThan(tester.getTopLeft(lastBottle).dy),
+    );
+    expect(
+      tester.getTopLeft(aidStop).dy,
+      lessThan(tester.getTopLeft(firstGel).dy),
+    );
+    expect(find.byKey(const Key('bar.target')), findsNothing);
+    expect(find.text('sipping bottle'), findsNothing);
+    handle.dispose();
   });
 
   testWidgets('shows a loading indicator while planner state is loading', (
@@ -153,21 +196,22 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('intervalMinutes null defaults to 15 minutes (peak axis label)', (
+  testWidgets('timed actions render with the engine’s default interval', (
     tester,
   ) async {
     await sizeCanvas(tester);
     final seed = PlannerState.seed();
     final fake = FakePlanStorage()
       ..loaded = seed.copyWith(
-        raceConfig: seed.raceConfig.copyWith(intervalMinutes: null),
+        raceConfig: RaceConfig.fromJson({
+          ...seed.raceConfig.toJson(),
+          'intervalMinutes': null,
+        }),
       );
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
-    // The 0g axis tick is always present; a clean render with intervalMinutes
-    // null proves the 15-minute default kicked in (would div-by-zero crash
-    // otherwise).
-    expect(find.text('0g'), findsOneWidget);
+    expect(find.text('00:00\nto 01:00'), findsOneWidget);
+    expect(find.text('Sip SiS Beta Fuel Drink'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

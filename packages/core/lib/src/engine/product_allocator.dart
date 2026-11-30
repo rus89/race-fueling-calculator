@@ -1,8 +1,10 @@
 // ABOUTME: Allocates products to timeline slots using sip-as-background drinks,
 // ABOUTME: a 65% drink cap, and a gel-debt accumulator across slots.
+import '../models/drink_plan.dart';
+import '../models/fuel_event.dart';
+import '../models/fueling_plan.dart';
 import '../models/product.dart';
 import '../models/race_config.dart';
-import '../models/fueling_plan.dart';
 import '../models/warning.dart';
 import 'timeline_builder.dart';
 import 'aid_station_projection.dart';
@@ -40,29 +42,28 @@ const _gelDebtFloorFactor = 0.5;
 const _slotOverageAdvisoryThreshold = 0.20;
 
 class _ActiveDrink {
-  final String productId;
-  final double carbsPerStep;
-  final double glucosePerStep;
-  final double fructosePerStep;
-  final double caffeinePerStep;
-  final double waterPerStep;
+  final Product product;
+  final Duration startTime;
+  final double portionPerStep;
   int stepsRemaining;
+  double totalCarbs = 0;
+
   _ActiveDrink({
-    required this.productId,
-    required this.carbsPerStep,
-    required this.glucosePerStep,
-    required this.fructosePerStep,
-    required this.caffeinePerStep,
-    required this.waterPerStep,
+    required this.product,
+    required this.startTime,
     required this.stepsRemaining,
-  });
+  }) : portionPerStep = 1.0 / stepsRemaining;
 }
 
 class AllocationResult {
   final List<PlanEntry> entries;
+  final List<FuelEvent> events;
+  final List<DrinkPlan> drinks;
   final List<String> depletionWarnings;
   const AllocationResult({
     required this.entries,
+    required this.events,
+    required this.drinks,
     this.depletionWarnings = const [],
   });
 }
@@ -83,7 +84,9 @@ AllocationResult allocateProducts({
     for (final s in selections) s.productId: s.quantity,
   };
   final entries = <PlanEntry>[];
-  final activeDrinks = <_ActiveDrink>[];
+  final events = <FuelEvent>[];
+  final bottlesByProduct = <Product, List<BottleSegment>>{};
+  _ActiveDrink? activeDrink;
   // Track the last slot index a sip drink actually contributed carbs to,
   // not just the slot it started in. Used by the depletion warning so a
   // bottle that finishes its sip in the final slot doesn't trip a false
@@ -110,24 +113,98 @@ AllocationResult allocateProducts({
 
   for (var i = 0; i < slots.length; i++) {
     final slot = slots[i];
-    // Slot timeMark is the END of the window — matches timeline_builder's
-    // convention where slot[i].timeMark == (i + 1) * stepMin. The window
-    // is (tStart, tEnd]; an AidStation at minute M lands in the slot
-    // whose timeMark == M (i.e., the moment the rider arrives).
+    // Each slot ends at its timeMark. Use the previous mark as the start,
+    // since distance intervals can round to different numbers of minutes.
+    final startTime = i == 0 ? Duration.zero : slots[i - 1].timeMark;
+    final tStart = startTime.inMinutes;
     final tEnd = slot.timeMark.inMinutes;
-    final tStart = tEnd - stepMin;
     final target = targetCarbsPerSlot[i];
     final servings = <ProductServing>[];
     final slotWarnings = <Warning>[];
 
-    // 1. Aid station refill at slot start. When several stations project
-    // to the same minute, merge all their refill lists into the inventory
-    // and surface an advisory so the collision is visible.
+    // 1. Use a bottle available at the start of this window. Bottles
+    // collected during the window can begin with the next one.
+    final stepHrs = stepMin / 60.0;
+    var drink = activeDrink;
+    if (drink == null &&
+        stepHrs > 0 &&
+        target / stepHrs >= _drinkStartGramsPerHr) {
+      final candidates =
+          inventory.entries
+              .where((e) => e.value > 0)
+              .map((e) => productMap[e.key])
+              .whereType<Product>()
+              .where((p) => p.sipMinutes != null)
+              .toList()
+            ..sort((a, b) => b.carbsPerServing.compareTo(a.carbsPerServing));
+      if (candidates.firstOrNull case final product?) {
+        final sipMinutes = product.sipMinutes ?? stepMin;
+        inventory[product.id] = (inventory[product.id] ?? 0) - 1;
+        drink = _ActiveDrink(
+          product: product,
+          startTime: startTime,
+          stepsRemaining: (sipMinutes / stepMin).round().clamp(1, 1 << 30),
+        );
+        activeDrink = drink;
+        servings.add(
+          ProductServing(
+            productId: product.id,
+            productName: '${product.name} (sip start)',
+            servings: 1,
+            isDrinkStart: true,
+          ),
+        );
+      }
+    }
+
+    // 2. Credit the sip contribution, capped at 65% of the slot target.
+    var effectiveDrink = 0.0,
+        effGlu = 0.0,
+        effFru = 0.0,
+        effCaf = 0.0,
+        effWater = 0.0;
+    if (drink != null) {
+      final product = drink.product;
+      final drinkCarbs = product.carbsPerServing * drink.portionPerStep;
+      final drinkCap = (target * _drinkCapFraction).clamp(0.0, double.infinity);
+      effectiveDrink = drinkCarbs < drinkCap ? drinkCarbs : drinkCap;
+      final portion = effectiveDrink / product.carbsPerServing;
+      effGlu = product.glucoseGrams * portion;
+      effFru = product.fructoseGrams * portion;
+      effCaf = product.caffeineMg * portion;
+      effWater = product.waterRequiredMl * portion;
+      drink.totalCarbs += effectiveDrink;
+      if (effectiveDrink > 0) lastContribSlot[product.id] = i;
+
+      drink.stepsRemaining--;
+      if (drink.stepsRemaining == 0 || i == slots.length - 1) {
+        if (drink.totalCarbs > 0) {
+          bottlesByProduct
+              .putIfAbsent(product, () => [])
+              .add(
+                BottleSegment(
+                  startTime: drink.startTime,
+                  endTime: slot.timeMark,
+                  portion: (drink.totalCarbs / product.carbsPerServing).clamp(
+                    0.0,
+                    1.0,
+                  ),
+                  carbs: drink.totalCarbs,
+                ),
+              );
+        }
+        activeDrink = null;
+      }
+    }
+    gelDebt += (target - effectiveDrink).clamp(0.0, double.infinity);
+
+    // 3. Collect refills before choosing solids, which are taken at the
+    // end of the window. Merge refill lists that project to the same minute.
     AidStation? aidHere;
     for (final entry in stationByMin.entries) {
       if (entry.key > tStart && entry.key <= tEnd) {
         final stations = entry.value;
-        aidHere = stations.first;
+        aidHere ??= stations.first;
         for (final s in stations) {
           for (final pid in s.refill) {
             inventory[pid] = (inventory[pid] ?? 0) + 1;
@@ -143,98 +220,10 @@ AllocationResult allocateProducts({
             ),
           );
         }
-        break;
       }
     }
 
-    // 2. Background drink sips (advance and contribute)
-    var drinkCarbs = 0.0,
-        drinkGlu = 0.0,
-        drinkFru = 0.0,
-        drinkCaf = 0.0,
-        drinkWater = 0.0;
-    activeDrinks.removeWhere((a) => a.stepsRemaining <= 0);
-    for (final a in activeDrinks) {
-      drinkCarbs += a.carbsPerStep;
-      drinkGlu += a.glucosePerStep;
-      drinkFru += a.fructosePerStep;
-      drinkCaf += a.caffeinePerStep;
-      drinkWater += a.waterPerStep;
-      lastContribSlot[a.productId] = i;
-      a.stepsRemaining -= 1;
-    }
-
-    // 3. Start a new drink if needed.
-    // Only one drink active at a time — multiple overlapping sip bottles
-    // would over-count water and per-slot carbs. The last-slot guard is a
-    // known limitation: a refill landing on the final slot cannot start a
-    // new drink, so its inventory is wasted (see plan-review 2026-04-30).
-    final stepHrs = stepMin / 60.0;
-    if (activeDrinks.isEmpty && i < slots.length - 1) {
-      final unmetPerHr = (target - drinkCarbs) / stepHrs;
-      if (unmetPerHr >= _drinkStartGramsPerHr) {
-        final pick =
-            inventory.entries
-                .where((e) => e.value > 0)
-                .map((e) => productMap[e.key])
-                .where((p) {
-                  if (p == null) return false;
-                  if (p.type != ProductType.liquid) return false;
-                  final sm = p.sipMinutes;
-                  return sm != null && sm > 0;
-                })
-                .cast<Product>()
-                .toList()
-              ..sort((a, b) => b.carbsPerServing.compareTo(a.carbsPerServing));
-        if (pick.isNotEmpty) {
-          final p = pick.first;
-          inventory[p.id] = (inventory[p.id] ?? 0) - 1;
-          final sipMin = p.sipMinutes;
-          final drinkSteps = sipMin == null
-              ? 1
-              : (sipMin / stepMin).round().clamp(1, 1 << 30);
-          final ad = _ActiveDrink(
-            productId: p.id,
-            carbsPerStep: p.carbsPerServing / drinkSteps,
-            glucosePerStep: p.glucoseGrams / drinkSteps,
-            fructosePerStep: p.fructoseGrams / drinkSteps,
-            caffeinePerStep: p.caffeineMg / drinkSteps,
-            waterPerStep: p.waterRequiredMl / drinkSteps,
-            stepsRemaining: drinkSteps,
-          );
-          activeDrinks.add(ad);
-          drinkCarbs += ad.carbsPerStep;
-          drinkGlu += ad.glucosePerStep;
-          drinkFru += ad.fructosePerStep;
-          drinkCaf += ad.caffeinePerStep;
-          drinkWater += ad.waterPerStep;
-          servings.add(
-            ProductServing(
-              productId: p.id,
-              productName: '${p.name} (sip start)',
-              servings: 1,
-              isDrinkStart: true,
-            ),
-          );
-          lastContribSlot[p.id] = i;
-          ad.stepsRemaining -= 1;
-        }
-      }
-    }
-
-    // 4. Cap drink at 65% of target; pool unmet into gel debt
-    final drinkCap = target * _drinkCapFraction;
-    final effectiveDrink = drinkCarbs == 0
-        ? 0.0
-        : (drinkCarbs < drinkCap ? drinkCarbs : drinkCap);
-    final scale = drinkCarbs > 0 ? effectiveDrink / drinkCarbs : 0.0;
-    final effGlu = drinkGlu * scale;
-    final effFru = drinkFru * scale;
-    final effCaf = drinkCaf * scale;
-    final effWater = drinkWater * scale;
-    gelDebt += (target - effectiveDrink).clamp(0.0, double.infinity);
-
-    // 5. Pick gels until debt below threshold or no candidates
+    // 4. Pick gels until debt drops below the threshold or no candidates fit.
     var solidCarbs = 0.0,
         solidGlu = 0.0,
         solidFru = 0.0,
@@ -264,6 +253,16 @@ AllocationResult allocateProducts({
       inventory[pick.id] = (inventory[pick.id] ?? 0) - 1;
       servings.add(
         ProductServing(productId: pick.id, productName: pick.name, servings: 1),
+      );
+      events.add(
+        FuelEvent(
+          time: slot.timeMark,
+          productId: pick.id,
+          productName: pick.name,
+          portion: 1,
+          carbs: pick.carbsPerServing,
+          caffeineMg: pick.caffeineMg,
+        ),
       );
       solidCarbs += pick.carbsPerServing;
       solidGlu += pick.glucoseGrams;
@@ -346,6 +345,16 @@ AllocationResult allocateProducts({
 
   return AllocationResult(
     entries: entries,
+    events: List.unmodifiable(events),
+    drinks: List.unmodifiable([
+      for (final MapEntry(key: product, value: bottles)
+          in bottlesByProduct.entries)
+        DrinkPlan(
+          productId: product.id,
+          productName: product.name,
+          bottles: bottles,
+        ),
+    ]),
     depletionWarnings: depletionWarnings,
   );
 }

@@ -147,6 +147,8 @@ FuelingPlan generatePlan(
   return FuelingPlan(
     raceConfig: config,
     entries: adjustedEntries,
+    events: allocation.events,
+    drinks: allocation.drinks,
     summary: summary,
     warnings: allWarnings,
   );

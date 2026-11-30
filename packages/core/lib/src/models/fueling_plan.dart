@@ -1,8 +1,10 @@
-// ABOUTME: Defines the FuelingPlan output model with timeline entries and aggregate stats.
-// ABOUTME: Produced by the plan engine and rendered by the CLI formatter.
+// ABOUTME: Defines the generated FuelingPlan, timed intake, and aggregate stats.
+// ABOUTME: Carries slot entries for consumers that still render or validate them.
 import 'package:equatable/equatable.dart';
 import 'package:json_annotation/json_annotation.dart';
+import 'drink_plan.dart';
 import 'duration_converter.dart';
+import 'fuel_event.dart';
 import 'race_config.dart';
 import 'warning.dart';
 
@@ -186,12 +188,16 @@ class PlanSummary extends Equatable {
 class FuelingPlan extends Equatable {
   final RaceConfig raceConfig;
   final List<PlanEntry> entries;
+  final List<FuelEvent> events;
+  final List<DrinkPlan> drinks;
   final PlanSummary summary;
   final List<Warning> warnings;
 
   const FuelingPlan({
     required this.raceConfig,
     required this.entries,
+    this.events = const [],
+    this.drinks = const [],
     required this.summary,
     this.warnings = const [],
   });
@@ -202,5 +208,12 @@ class FuelingPlan extends Equatable {
   Map<String, dynamic> toJson() => _$FuelingPlanToJson(this);
 
   @override
-  List<Object?> get props => [raceConfig, entries, summary, warnings];
+  List<Object?> get props => [
+    raceConfig,
+    entries,
+    events,
+    drinks,
+    summary,
+    warnings,
+  ];
 }

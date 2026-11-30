@@ -276,7 +276,7 @@ void main() {
   });
 
   group('allocator — aid station refill', () {
-    test('refill at min 90 lands in slot 5 (timeMark == 90)', () {
+    test('refill at minute 90 is available from the next sip window', () {
       final drink = _drink(sip: 60, carbs: 80);
       final result = allocateProducts(
         slots: _slots(18),
@@ -288,60 +288,34 @@ void main() {
         ],
         stepMin: _stepMin,
       );
-      // First drink runs slots 0-3 (60min sip / 15min step). Slot 4 is
-      // empty (inventory exhausted). Slot 5's timeMark is 90 min so the
-      // aid station fires there: refill → new drink starts in the same
-      // slot. The second drink runs slots 5-8.
+      expect(result.entries[5].aidStation, isNotNull);
+      expect(result.entries[5].effectiveDrinkCarbs, 0);
+      expect(result.entries[6].effectiveDrinkCarbs, 13);
       expect(
-        result.entries[5].aidStation,
-        isNotNull,
-        reason: 'aid station fires on the slot at minute 90',
-      );
-      expect(
-        result.entries[5].effectiveDrinkCarbs,
-        greaterThan(0),
-        reason: 'second drink starts in the same slot as the refill',
-      );
-      expect(
-        result.entries[4].effectiveDrinkCarbs,
-        0,
-        reason:
-            'slot 4 (75 min) is empty — first drink finished, no refill yet',
+        result.drinks.single.bottles.last.startTime,
+        const Duration(minutes: 90),
       );
     });
 
-    test(
-      'refill on the very last slot is silently unused (A1 known limit)',
-      () {
-        // 4-slot race × 15min = 60 min. Aid station at minute 60 (last slot).
-        // The drink-start guard `i < slots.length - 1` prevents starting a new
-        // drink on the last slot, so the refilled bottle goes unused.
-        // Pin this current behavior; revisit when A1 is fixed.
-        final drink = _drink(sip: 60, carbs: 80);
-        final result = allocateProducts(
-          slots: _slots(4),
-          targetCarbsPerSlot: _evenTargets(4, 80),
-          products: [drink],
-          selections: [ProductSelection(productId: drink.id, quantity: 1)],
-          aidStations: [
-            AidStation(timeMinutes: 60, refill: [drink.id]),
-          ],
-          stepMin: _stepMin,
-        );
-        // The refill happened (aidStation marker set on slot 3, the last slot).
-        expect(result.entries[3].aidStation, isNotNull);
-        // But no second drink started in the last slot — slot 3's drink carbs
-        // are either zero (no contribution) or the same as slot 2's (the
-        // first drink's last sip, not a new bottle starting).
-        expect(
-          result.entries[3].effectiveDrinkCarbs == 0 ||
-              result.entries[3].effectiveDrinkCarbs ==
-                  result.entries[2].effectiveDrinkCarbs,
-          isTrue,
-          reason: 'last-slot refill cannot start a new drink (known limit)',
-        );
-      },
-    );
+    test('a refill at the finish adds no drink window', () {
+      final drink = _drink(sip: 60, carbs: 80);
+      final result = allocateProducts(
+        slots: _slots(4),
+        targetCarbsPerSlot: _evenTargets(4, 80),
+        products: [drink],
+        selections: [ProductSelection(productId: drink.id, quantity: 1)],
+        aidStations: [
+          AidStation(timeMinutes: 60, refill: [drink.id]),
+        ],
+        stepMin: _stepMin,
+      );
+      expect(result.entries.last.aidStation, isNotNull);
+      expect(result.drinks.single.bottles, hasLength(1));
+      expect(
+        result.drinks.single.bottles.single.endTime,
+        const Duration(hours: 1),
+      );
+    });
   });
 
   group('allocator — discipline parameter ignored (data-only)', () {

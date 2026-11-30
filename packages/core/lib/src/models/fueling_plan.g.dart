@@ -92,6 +92,16 @@ FuelingPlan _$FuelingPlanFromJson(Map<String, dynamic> json) => FuelingPlan(
   entries: (json['entries'] as List<dynamic>)
       .map((e) => PlanEntry.fromJson(e as Map<String, dynamic>))
       .toList(),
+  events:
+      (json['events'] as List<dynamic>?)
+          ?.map((e) => FuelEvent.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+  drinks:
+      (json['drinks'] as List<dynamic>?)
+          ?.map((e) => DrinkPlan.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
   summary: PlanSummary.fromJson(json['summary'] as Map<String, dynamic>),
   warnings:
       (json['warnings'] as List<dynamic>?)
@@ -104,6 +114,8 @@ Map<String, dynamic> _$FuelingPlanToJson(FuelingPlan instance) =>
     <String, dynamic>{
       'raceConfig': instance.raceConfig.toJson(),
       'entries': instance.entries.map((e) => e.toJson()).toList(),
+      'events': instance.events.map((e) => e.toJson()).toList(),
+      'drinks': instance.drinks.map((e) => e.toJson()).toList(),
       'summary': instance.summary.toJson(),
       'warnings': instance.warnings.map((e) => e.toJson()).toList(),
     };
