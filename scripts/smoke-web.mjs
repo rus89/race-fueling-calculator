@@ -253,7 +253,7 @@ async function main() {
     throw new Error(`${error.message}${pendingLocal.size ? `; pending: ${[...pendingLocal.values()].join(', ')}` : ''}`);
   }
   check(!failures.length, failures.join('\n'));
-  console.log('PASS no uncaught browser errors or failed preview requests. Preview left running.');
+  console.log('PASS no uncaught browser errors or failed preview requests.');
 }
 
 function cleanup() {

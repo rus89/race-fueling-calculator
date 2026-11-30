@@ -276,6 +276,17 @@ Use this mode in a disposable checkout to regenerate the core JSON serializers
 and report modified, removed, or new files. It replaces generated files in place.
 
 ```bash
+bash scripts/verify.sh --journal
+bash scripts/verify.sh --journal --web
+```
+
+Copy the paragraph below `== Journal draft ==` into the project journal after
+review. The draft uses the tested Git commit and the current run's results.
+Interrupted suites without a final test count are reported without a count.
+Add `--web` to include a temporary Flutter web release build and Chrome smoke
+check. This needs Python 3, Node.js 22 or later, and Chrome.
+
+```bash
 # Flutter-specific analyzer
 cd packages/app && flutter analyze
 

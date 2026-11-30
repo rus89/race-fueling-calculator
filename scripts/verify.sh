@@ -1,23 +1,99 @@
 #!/usr/bin/env bash
 # ABOUTME: Runs the workspace checks used by agent hooks from any working directory.
-# ABOUTME: Optionally rebuilds core serializers and checks committed generated output for drift.
+# ABOUTME: Provides optional serializer, web release, and journal verification modes.
 set -uo pipefail
 
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || exit 1
 cd -- "$root" || exit 1
 
 failed=0
+journal=0
+web=0
+generated=0
+scratch=''
+active_check=''
+
 run_check() {
-  local label="$1" directory="$2" status
-  shift 2
+  local key="$1" label="$2" directory="$3" status
+  shift 3
+  active_check="$key"
   printf '\n== %s ==\n' "$label"
-  if (cd -- "$directory" && "$@"); then
-    status=0
+  if [[ $journal == 1 && ( $key == core || $key == cli || $key == flutter ) ]]; then
+    (cd -- "$directory" && "$@") | tee "$scratch/$key.log"
+    status=${PIPESTATUS[0]}
   else
+    (cd -- "$directory" && "$@")
     status=$?
+  fi
+  printf -v "${key}_exit" '%s' "$status"
+  active_check=''
+  if [[ $status != 0 ]]; then
     failed=1
   fi
   printf '%s: exit %s\n' "$label" "$status"
+  return "$status"
+}
+
+test_counts() {
+  # The expanded reporter uses the same counters for progress and its final
+  # line. Only use the final line, which is absent when a suite stops early.
+  awk '
+    { gsub(/\033\[[0-9;]*m/, ""); sub(/\r$/, "") }
+    /^[0-9]+:[0-9][0-9] \+[0-9]+( ~[0-9]+)?( -[0-9]+)?: (All tests passed!|Some tests failed\.|All tests skipped\.)$/ {
+      skipped = failed = 0
+      for (i = 3; i <= 4; i++) {
+        if ($i ~ /^~/) skipped = substr($i, 2) + 0
+        if ($i ~ /^-/) failed = substr($i, 2) + 0
+      }
+      counts = sprintf("%d passed, %d failed, %d skipped", substr($2, 2), failed, skipped)
+    }
+    /^No tests ran\.$/ { counts = "0 passed, 0 failed, 0 skipped" }
+    END { if (counts != "") print counts }
+  ' "$1"
+}
+
+journal_check() {
+  local key="$1" label="$2" run_exit="$3" result_var="${1}_exit" status counts
+  status=${!result_var:-}
+  printf ' %s ' "$label"
+  if [[ $status == 0 ]]; then
+    printf '**passed**'
+  elif [[ -n $status ]]; then
+    printf '**failed** (exit %s)' "$status"
+  elif [[ $key == "$active_check" ]]; then
+    printf '**interrupted** (exit %s)' "$run_exit"
+  else
+    printf '**skipped**'
+  fi
+  if [[ -f "$scratch/$key.log" ]]; then
+    counts=$(test_counts "$scratch/$key.log")
+    if [[ -n $counts ]]; then
+      printf ' (%s)' "$counts"
+    else
+      printf ' (no final test count)'
+    fi
+  fi
+  printf '.'
+}
+
+finish() {
+  local run_exit="$1"
+  if [[ $journal == 1 ]]; then
+    # The Markdown needs literal backticks around the commit.
+    # shellcheck disable=SC2016
+    printf '\n== Journal draft ==\n\nTested commit `%s`%s.' "$tested_commit" "$worktree_note"
+    journal_check analysis 'Workspace analysis' "$run_exit"
+    journal_check core 'Core tests' "$run_exit"
+    journal_check cli 'CLI tests' "$run_exit"
+    journal_check flutter 'Flutter tests' "$run_exit"
+    if [[ $generated == 1 ]]; then
+      journal_check serializers 'Generated serializers' "$run_exit"
+    fi
+    journal_check build 'Web build' "$run_exit"
+    journal_check browser 'Chrome smoke check' "$run_exit"
+    printf '\n'
+  fi
+  exit "$run_exit"
 }
 
 # Called by run_check in generated-code mode.
@@ -50,16 +126,48 @@ check_generated() (
   fi
 )
 
-if [[ $# -eq 0 ]]; then
-  run_check 'Workspace analysis' "$root" dart analyze
-  run_check 'Core tests' "$root/packages/core" dart test --reporter expanded
-  run_check 'CLI tests' "$root/packages/cli" dart test --reporter expanded
-  run_check 'App tests' "$root/packages/app" flutter test --no-pub --reporter expanded
-elif [[ $# -eq 1 && "$1" == '--check-generated' ]]; then
-  run_check 'Generated serializers' "$root" check_generated
-else
-  printf 'Usage: bash scripts/verify.sh [--check-generated]\n' >&2
+usage() {
+  printf 'Usage: bash scripts/verify.sh [--journal] [--web | --check-generated]\n' >&2
   exit 2
+}
+
+for option in "$@"; do
+  case "$option" in
+    --journal) [[ $journal == 0 ]] || usage; journal=1 ;;
+    --web) [[ $web == 0 ]] || usage; web=1 ;;
+    --check-generated) [[ $generated == 0 ]] || usage; generated=1 ;;
+    *) usage ;;
+  esac
+done
+[[ $web == 0 || $generated == 0 ]] || usage
+
+if [[ $journal == 1 ]]; then
+  tested_commit=$(git rev-parse HEAD) || exit 1
+  worktree_changes=$(git status --porcelain) || exit 1
+  worktree_note=''
+  if [[ -n $worktree_changes ]]; then
+    worktree_note=' (working tree included local changes)'
+  fi
+fi
+if [[ $journal == 1 || $web == 1 ]]; then
+  scratch=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$scratch"' EXIT
+  trap 'finish 130' INT
+  trap 'finish 143' TERM
 fi
 
-exit "$failed"
+if [[ $generated == 1 ]]; then
+  run_check serializers 'Generated serializers' "$root" check_generated
+else
+  run_check analysis 'Workspace analysis' "$root" dart analyze
+  run_check core 'Core tests' "$root/packages/core" dart test --reporter expanded
+  run_check cli 'CLI tests' "$root/packages/cli" dart test --reporter expanded
+  run_check flutter 'App tests' "$root/packages/app" flutter test --no-pub --reporter expanded
+  if [[ $web == 1 ]] && run_check build 'Web build' "$root/packages/app" \
+    flutter build web --release --no-pub --no-web-resources-cdn --output "$scratch/web"; then
+    run_check browser 'Chrome smoke check' "$root" \
+      python3 scripts/preview-web.py --smoke "$scratch/web"
+  fi
+fi
+
+finish "$failed"
