@@ -33,13 +33,27 @@ void main() {
     final chart = find.bySemanticsLabel(RegExp(r'^Rolling carbs per hour\.'));
     const gutTitle = 'Gut tolerance exceeded';
     const gutDetail =
-        'Peak 102 g/hr at 03:15 exceeds the 86.25 g/hr warning '
-        'threshold (trained at 75 g/hr).';
+        'Peak 82.5 g/hr at 04:30 exceeds the 69 g/hr warning '
+        'threshold (trained at 60 g/hr).';
     final checks = find.byType(DiagnosticsRail);
     expect(chart, findsOneWidget);
     expect(find.text('Target 80 ± 5 g/hr'), findsOneWidget);
-    expect(find.text('Peak 102 g/hr at 03:15'), findsOneWidget);
+    expect(find.text('Peak 82.5 g/hr at 04:30'), findsOneWidget);
     expect(find.text('Warning threshold 86.25 g/hr'), findsOneWidget);
+    expect(find.text(gutTitle), findsNothing);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlannerPage)),
+    );
+    container
+        .read(plannerNotifierProvider.notifier)
+        .updateAthleteProfile(
+          (profile) => profile.copyWith(gutToleranceGPerHr: 60),
+        );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Peak 82.5 g/hr at 04:30'), findsOneWidget);
+    expect(find.text('Warning threshold 69 g/hr'), findsOneWidget);
     expect(
       find.descendant(of: checks, matching: find.text(gutTitle)),
       findsOneWidget,
@@ -49,9 +63,11 @@ void main() {
       findsOneWidget,
     );
 
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(PlannerPage)),
-    );
+    container
+        .read(plannerNotifierProvider.notifier)
+        .updateAthleteProfile(
+          (profile) => profile.copyWith(gutToleranceGPerHr: 75),
+        );
     container
         .read(plannerNotifierProvider.notifier)
         .updateRaceConfig((config) => config.copyWith(targetCarbsGPerHr: 60));
@@ -59,7 +75,7 @@ void main() {
 
     expect(chart, findsOneWidget);
     expect(find.text('Target 60 ± 5 g/hr'), findsOneWidget);
-    expect(find.text('Peak 71 g/hr at 00:45'), findsOneWidget);
+    expect(find.text('Peak 78 g/hr at 01:30'), findsOneWidget);
     expect(find.text('Warning threshold 86.25 g/hr'), findsOneWidget);
     expect(find.text(gutTitle), findsNothing);
     expect(find.text(gutDetail), findsNothing);

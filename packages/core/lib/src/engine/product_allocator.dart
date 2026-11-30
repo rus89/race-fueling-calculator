@@ -3,12 +3,13 @@
 import '../formatting/fueling_readout.dart';
 import '../models/drink_plan.dart';
 import '../models/fuel_event.dart';
-import '../models/fueling_plan.dart';
 import '../models/product.dart';
 import '../models/race_config.dart';
 import '../models/warning.dart';
-import 'timeline_builder.dart';
 import 'aid_station_projection.dart';
+import 'allocation_slot.dart';
+import 'carb_curve.dart';
+import 'timeline_builder.dart';
 
 /// Drink contribution to a slot is capped at this fraction of the slot's
 /// target so gels stay in the rotation. Source: design's engine.js.
@@ -42,6 +43,10 @@ const _gelDebtFloorFactor = 0.5;
 /// surface that as a gut-tolerance hint.
 const _slotOverageAdvisoryThreshold = 0.20;
 
+/// A half must improve the rolling fit by more than floating-point noise
+/// in the carb total in order to displace a whole portion or a skip.
+const _rollingFitToleranceGrams = 1e-9;
+
 class _ActiveDrink {
   final Product product;
   final Duration startTime;
@@ -57,7 +62,7 @@ class _ActiveDrink {
 }
 
 class AllocationResult {
-  final List<PlanEntry> entries;
+  final List<AllocationSlot> entries;
   final List<FuelEvent> events;
   final List<DrinkPlan> drinks;
   final List<Warning> warnings;
@@ -81,12 +86,14 @@ AllocationResult allocateProducts({
   int? durationMin,
 }) {
   final productMap = {for (final p in products) p.id: p};
-  final inventory = <String, int>{
-    for (final s in selections) s.productId: s.quantity,
+  // Integer half servings keep repeated picks and whole refills exact.
+  final halfServings = <String, int>{
+    for (final s in selections) s.productId: s.quantity * 2,
   };
-  final entries = <PlanEntry>[];
+  final entries = <AllocationSlot>[];
   final events = <FuelEvent>[];
   final bottlesByProduct = <Product, List<BottleSegment>>{};
+  final warnings = <Warning>[];
   _ActiveDrink? activeDrink;
   // Track the last slot index a sip drink actually contributed carbs to,
   // not just the slot it started in. Used by the depletion warning so a
@@ -120,8 +127,6 @@ AllocationResult allocateProducts({
     final tStart = startTime.inMinutes;
     final tEnd = slot.timeMark.inMinutes;
     final target = targetCarbsPerSlot[i];
-    final servings = <ProductServing>[];
-    final slotWarnings = <Warning>[];
 
     // 1. Use a bottle available at the start of this window. Bottles
     // collected during the window can begin with the next one.
@@ -131,8 +136,8 @@ AllocationResult allocateProducts({
         stepHrs > 0 &&
         target / stepHrs >= _drinkStartGramsPerHr) {
       final candidates =
-          inventory.entries
-              .where((e) => e.value > 0)
+          halfServings.entries
+              .where((e) => e.value >= 2)
               .map((e) => productMap[e.key])
               .whereType<Product>()
               .where((p) => p.sipMinutes != null)
@@ -140,21 +145,13 @@ AllocationResult allocateProducts({
             ..sort((a, b) => b.carbsPerServing.compareTo(a.carbsPerServing));
       if (candidates.firstOrNull case final product?) {
         final sipMinutes = product.sipMinutes ?? stepMin;
-        inventory[product.id] = (inventory[product.id] ?? 0) - 1;
+        halfServings.update(product.id, (quantity) => quantity - 2);
         drink = _ActiveDrink(
           product: product,
           startTime: startTime,
           stepsRemaining: (sipMinutes / stepMin).round().clamp(1, 1 << 30),
         );
         activeDrink = drink;
-        servings.add(
-          ProductServing(
-            productId: product.id,
-            productName: '${product.name} (sip start)',
-            servings: 1,
-            isDrinkStart: true,
-          ),
-        );
       }
     }
 
@@ -201,18 +198,20 @@ AllocationResult allocateProducts({
 
     // 3. Collect refills before choosing solids, which are taken at the
     // end of the window. Merge refill lists that project to the same minute.
-    AidStation? aidHere;
     for (final entry in stationByMin.entries) {
       if (entry.key > tStart && entry.key <= tEnd) {
         final stations = entry.value;
-        aidHere ??= stations.first;
         for (final s in stations) {
           for (final pid in s.refill) {
-            inventory[pid] = (inventory[pid] ?? 0) + 1;
+            halfServings.update(
+              pid,
+              (quantity) => quantity + 2,
+              ifAbsent: () => 2,
+            );
           }
         }
         if (stations.length > 1) {
-          slotWarnings.add(
+          warnings.add(
             Warning(
               severity: Severity.advisory,
               code: WarningCode.aidStationsMerged,
@@ -236,48 +235,49 @@ AllocationResult allocateProducts({
         solidFru = 0.0,
         solidCaf = 0.0,
         solidWater = 0.0;
+    final rollingDeficit = gelDebt >= _gelDebtFireThreshold
+        ? _rollingCarbDeficit(
+            slots,
+            targetCarbsPerSlot,
+            entries,
+            i,
+            effectiveDrink,
+          )
+        : 0.0;
     var picks = 0;
     while (gelDebt >= _gelDebtFireThreshold && picks < _maxGelPicksPerSlot) {
-      picks++;
-      final candidates =
-          inventory.entries
-              .where((e) => e.value > 0)
-              .map((e) => productMap[e.key])
-              .where((p) => p != null && p.type != ProductType.liquid)
-              .cast<Product>()
-              .toList()
-            ..sort(
-              (a, b) => (a.carbsPerServing - gelDebt).abs().compareTo(
-                (b.carbsPerServing - gelDebt).abs(),
-              ),
-            );
-      if (candidates.isEmpty) break;
-      final pick = candidates.first;
-      if (pick.carbsPerServing > gelDebt * _gelOversizeFactor &&
-          pick.carbsPerServing > gelDebt + _gelOversizeCushion) {
-        break;
-      }
-      inventory[pick.id] = (inventory[pick.id] ?? 0) - 1;
-      servings.add(
-        ProductServing(productId: pick.id, productName: pick.name, servings: 1),
+      final pick = _pickSolid(
+        productMap,
+        halfServings,
+        gelDebt,
+        rollingDeficit - solidCarbs,
       );
+      if (pick == null) break;
+      picks++;
+      final (product, units) = pick;
+      final portion = units / 2;
+      final carbs = product.carbsPerServing * portion;
+      final caffeine = product.caffeineMg * portion;
+      halfServings.update(product.id, (quantity) => quantity - units);
+      solidCarbs += carbs;
+      solidGlu += product.glucoseGrams * portion;
+      solidFru += product.fructoseGrams * portion;
+      solidCaf += caffeine;
+      solidWater += product.waterRequiredMl * portion;
       events.add(
         FuelEvent(
           time: slot.timeMark,
-          productId: pick.id,
-          productName: pick.name,
-          portion: 1,
-          carbs: pick.carbsPerServing,
-          caffeineMg: pick.caffeineMg,
+          distanceMark: slot.distanceMark,
+          productId: product.id,
+          productName: product.name,
+          portion: portion,
+          carbs: carbs,
+          caffeineMg: caffeine,
+          cumulativeCarbs: cumulativeCarbs + effectiveDrink + solidCarbs,
         ),
       );
-      solidCarbs += pick.carbsPerServing;
-      solidGlu += pick.glucoseGrams;
-      solidFru += pick.fructoseGrams;
-      solidCaf += pick.caffeineMg;
-      solidWater += pick.waterRequiredMl;
-      lastContribSlot[pick.id] = i;
-      gelDebt -= pick.carbsPerServing;
+      lastContribSlot[product.id] = i;
+      gelDebt -= carbs;
     }
     if (gelDebt < -target * _gelDebtFloorFactor) {
       gelDebt = -target * _gelDebtFloorFactor;
@@ -294,7 +294,7 @@ AllocationResult allocateProducts({
     final overageDelta = stepCarbs - target;
     if (target > 0 && overageDelta > target * _slotOverageAdvisoryThreshold) {
       final overagePercent = overageDelta / target * 100;
-      slotWarnings.add(
+      warnings.add(
         Warning(
           severity: Severity.advisory,
           code: WarningCode.intervalCarbsOverTarget,
@@ -313,19 +313,14 @@ AllocationResult allocateProducts({
     }
 
     entries.add(
-      PlanEntry(
+      AllocationSlot(
         timeMark: slot.timeMark,
-        distanceMark: slot.distanceMark,
-        products: servings,
         carbsGlucose: stepGlucose,
         carbsFructose: stepFructose,
         carbsTotal: stepCarbs,
-        cumulativeCarbs: cumulativeCarbs,
         cumulativeCaffeine: cumulativeCaffeine,
         waterMl: stepWater,
-        warnings: slotWarnings,
         effectiveDrinkCarbs: effectiveDrink,
-        aidStation: aidHere,
       ),
     );
   }
@@ -334,7 +329,6 @@ AllocationResult allocateProducts({
   // For sip drinks, lastContribSlot tracks the actual final-contribution slot
   // (not just the start), so a bottle that finishes sipping in the last slot
   // does not trip a false "ran out early" warning.
-  final warnings = <Warning>[];
   for (final s in selections) {
     final p = productMap[s.productId];
     if (p == null) {
@@ -351,13 +345,9 @@ AllocationResult allocateProducts({
       );
       continue;
     }
-    if ((inventory[s.productId] ?? 0) <= 0) {
-      final lastUsed =
-          lastContribSlot[s.productId] ??
-          entries.lastIndexWhere(
-            (e) => e.products.any((sv) => sv.productId == s.productId),
-          );
-      if (lastUsed >= 0 && lastUsed < slots.length - 1) {
+    if ((halfServings[s.productId] ?? 0) <= 0) {
+      final lastUsed = lastContribSlot[s.productId];
+      if (lastUsed != null && lastUsed < slots.length - 1) {
         final lastUsedTime = slots[lastUsed].timeMark;
         warnings.add(
           Warning(
@@ -389,3 +379,78 @@ AllocationResult allocateProducts({
     warnings: warnings,
   );
 }
+
+double _rollingCarbDeficit(
+  List<TimeSlot> slots,
+  List<double> targets,
+  List<AllocationSlot> entries,
+  int slotIndex,
+  double drinkCarbs,
+) {
+  final time = slots[slotIndex].timeMark;
+  final start = rollingCarbWindowStart(time);
+  final slotStart = slotIndex == 0
+      ? Duration.zero
+      : slots[slotIndex - 1].timeMark;
+  final drinkInWindow = time > slotStart
+      ? prorateCarbs(drinkCarbs, slotStart, time, start, time)
+      : drinkCarbs;
+  var targetInWindow = 0.0;
+  for (var i = slotIndex; i >= 0 && slots[i].timeMark > start; i--) {
+    final targetStart = i == 0 ? Duration.zero : slots[i - 1].timeMark;
+    targetInWindow += prorateCarbs(
+      targets[i],
+      targetStart,
+      slots[i].timeMark,
+      start,
+      time,
+    );
+  }
+  return targetInWindow - rollingCarbsAt(entries, time) - drinkInWindow;
+}
+
+(Product, int)? _pickSolid(
+  Map<String, Product> products,
+  Map<String, int> halfServings,
+  double debt,
+  double rollingDeficit,
+) {
+  Product? whole;
+  Product? half;
+  var wholeDebtError = double.infinity;
+  var wholeRollingError = double.infinity;
+  var halfRollingError = rollingDeficit.abs(); // Skipping this pick.
+  for (final MapEntry(key: id, value: quantity) in halfServings.entries) {
+    final product = products[id];
+    if (quantity < 1 || product == null || product.type == ProductType.liquid) {
+      continue;
+    }
+    final carbs = product.carbsPerServing;
+    if (quantity >= 2 && _fitsDebt(carbs, debt)) {
+      final debtError = (debt - carbs).abs();
+      if (debtError < wholeDebtError) {
+        whole = product;
+        wholeDebtError = debtError;
+      }
+      final rollingError = (rollingDeficit - carbs).abs();
+      if (rollingError < wholeRollingError) wholeRollingError = rollingError;
+    }
+
+    final halfCarbs = carbs / 2;
+    final rollingError = (rollingDeficit - halfCarbs).abs();
+    if (rollingError + _rollingFitToleranceGrams < halfRollingError &&
+        _fitsDebt(halfCarbs, debt)) {
+      half = product;
+      halfRollingError = rollingError;
+    }
+  }
+  if (half != null &&
+      halfRollingError + _rollingFitToleranceGrams < wholeRollingError) {
+    return (half, 1);
+  }
+  if (whole != null) return (whole, 2);
+  return null;
+}
+
+bool _fitsDebt(double carbs, double debt) =>
+    carbs <= debt * _gelOversizeFactor || carbs <= debt + _gelOversizeCushion;

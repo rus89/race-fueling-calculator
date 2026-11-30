@@ -1408,3 +1408,22 @@ The engine supplies a warning code, severity, title, detail, and optional contex
 The Andalucía Stage 3 CLI runs used the app’s seed kit and 75 g/hr trained tolerance. At 80 g/hr, the plan averages 79.3 g/hr and shows “Gut tolerance exceeded” with a peak of 102 g/hr at 03:15 and a threshold of 86.25 g/hr. At 60 g/hr, the plan averages 61.0 g/hr, peaks at 71 g/hr at 00:45, and clears the gut warning. Stock warnings and a carb source ratio advisory appear at both targets.
 
 Workspace analysis was clean. All 280 core, 279 CLI, and 309 Flutter tests passed. The release build refreshed `http://127.0.0.1:8765/`. Chrome verified the visible warning cards and the slider change from 80 to 60 g/hr. The preview served the freshly built app with no browser exceptions or failed preview assets. Flutter reported the existing Cupertino icon-font warning.
+
+## 2026-11-30 — Release A half portions and timed plan output
+
+The allocator considers a half serving when it improves trailing-hour carb fit against skipping and every legal whole serving. The existing debt threshold, oversize cutoff, five-pick cap, and drink cap still apply. Solid inventory is counted in half servings, and a refill adds one whole serving. Regression tests cover nutrient and water scaling, using both halves, a tie with a whole serving, and the oversize cutoff.
+
+Generated plans now expose solid events, bottle windows, and rolling-carb samples. The CLI prints timed portions, credited drink windows, aid stops, and the rolling peak. Flutter shows half portions with `½`. The chart and gut warning use the same samples. Merged-refill and interval-overage advisories now appear in the public warning list.
+
+### Andalucía Bike Race Stage 3
+
+Both runs use the same 90 km, 4 h 30 min seed kit and 75 g/hr trained tolerance, with an 86.25 g/hr gut-warning threshold. Both retain the four SiS windows from 00:00 to 04:00, the Maurten window from 04:00 to 04:30, and the aid stops at 01:30 and 03:00.
+
+| Target | Solid schedule | Average and rolling peak | Gut warning |
+| --- | --- | --- | --- |
+| 80 g/hr | Five whole portions became eight half gels from 00:30 through 04:00, alternating PF 30 and Maurten CAF, plus whole Clif Bloks at 04:30. | Average 79.3 → 80.4 g/hr. Peak 102 g/hr at 03:15 → 82.5 g/hr at 04:30. | Cleared. |
+| 60 g/hr | Four whole portions became half PF 30 at 00:45, 02:30, and 04:30, whole Clif Bloks at 01:30, and whole Maurten CAF at 03:30. | Average 61.0 → 59.9 g/hr. Peak 71 g/hr at 00:45 → 78 g/hr at 01:30. | Absent in both runs. |
+
+At 80 g/hr, the solid-stock flag now names PF 30 at 03:30. At 60 g/hr, Clif Bloks now runs out at 01:30, and the Maurten CAF flag clears. Both still show the SiS stock flag at 04:00 and a carb-source ratio advisory. The plan now surfaces nine interval-overage advisories at 80 g/hr and five at 60 g/hr. These compare individual intervals with their targets, while the gut check uses the rolling hour.
+
+The CLI and rebuilt Chrome preview agreed on both schedules, peaks, and warning counts. Chrome reported zero exceptions or failed local assets. Workspace and Flutter analysis were clean. All 263 core, 267 CLI, and 310 Flutter tests passed, and the Dart branch review passed. The release build reported the existing Cupertino icon-font warning.

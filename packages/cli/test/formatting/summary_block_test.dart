@@ -31,11 +31,12 @@ void main() {
   FuelingPlan buildPlan({
     List<String> environmentalNotes = const [],
     List<Warning> warnings = const [],
+    List<CarbSample> carbCurve = const [],
     double glucoseFructoseRatio = 0.80,
   }) {
     return FuelingPlan(
       raceConfig: testConfig,
-      entries: const [],
+      carbCurve: carbCurve,
       summary: PlanSummary(
         totalCarbs: 240.0,
         averageGPerHr: 80.0,
@@ -47,6 +48,25 @@ void main() {
       warnings: warnings,
     );
   }
+
+  test('reports the shared peak rate and earliest time without a warning', () {
+    final plan = buildPlan(
+      carbCurve: [
+        CarbSample(time: const Duration(minutes: 45), rollingGPerHr: 71.25),
+        CarbSample(time: const Duration(minutes: 60), rollingGPerHr: 71.25),
+      ],
+    );
+    final output = formatSummaryBlock(plan, useColor: false);
+    expect(output, contains('Peak rolling:     71.25g/hr at 00:45'));
+    expect(output, isNot(contains('WARNINGS')));
+  });
+
+  test('omits peak rolling row when the curve is empty', () {
+    expect(
+      formatSummaryBlock(buildPlan(), useColor: false),
+      isNot(contains('Peak rolling:')),
+    );
+  });
 
   group('formatSummaryBlock — full populated', () {
     test('includes all summary fields and warning sections', () {

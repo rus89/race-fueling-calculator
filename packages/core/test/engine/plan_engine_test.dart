@@ -60,11 +60,15 @@ void main() {
           (e) => (e.time.inMinutes, e.productId, e.portion, e.carbs),
         ),
         [
-          (45, 'clif-bloks', 1, 24),
-          (90, 'maurten-gel-100-caf', 1, 25),
-          (150, 'maurten-gel-100-caf', 1, 25),
-          (195, 'maurten-gel-100-caf', 1, 25),
-          (255, 'precision-pf30-gel', 1, 30),
+          (30, 'precision-pf30-gel', 0.5, 15),
+          (60, 'maurten-gel-100-caf', 0.5, 12.5),
+          (90, 'precision-pf30-gel', 0.5, 15),
+          (120, 'maurten-gel-100-caf', 0.5, 12.5),
+          (150, 'precision-pf30-gel', 0.5, 15),
+          (180, 'maurten-gel-100-caf', 0.5, 12.5),
+          (210, 'precision-pf30-gel', 0.5, 15),
+          (240, 'maurten-gel-100-caf', 0.5, 12.5),
+          (270, 'clif-bloks', 1, 24),
         ],
       );
 
@@ -86,10 +90,13 @@ void main() {
           (240, 270, 0.5, 20),
         ],
       );
-      expect(plan.summary.totalCarbs, 357);
+      expect(plan.summary.totalCarbs, 362);
+      expect(plan.events.first.cumulativeCarbs, 41);
+      expect(plan.events.last.cumulativeCarbs, 362);
       expect(plan.carbCurve, hasLength(55));
       expect(plan.carbCurve[1].rollingGPerHr, closeTo(52, 1e-9));
       expect(FuelingPlan.fromJson(plan.toJson()), plan);
+      expect(plan.toJson(), isNot(contains('entries')));
     });
 
     test('opens an aid-station bottle only after it can be collected', () {
@@ -118,6 +125,49 @@ void main() {
       expect(plan.summary.totalCarbs, 65);
     });
 
+    test('publishes merged refill warnings without slot output', () {
+      const config = RaceConfig(
+        name: 'Shared hand-up',
+        duration: Duration(hours: 1),
+        timelineMode: TimelineMode.timeBased,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 80,
+        strategy: Strategy.steady,
+        selectedProducts: [],
+        aidStations: [
+          AidStation(timeMinutes: 17, refill: ['gel-1']),
+          AidStation(timeMinutes: 17, refill: ['gel-1']),
+        ],
+      );
+      final plan = generatePlan(config, profile, [gel]);
+      final warning = plan.warnings.singleWhere(
+        (warning) => warning.code == WarningCode.aidStationsMerged,
+      );
+      expect(warning.context?['timeMinutes'], 17);
+      expect(warning.context?['stationCount'], 2);
+    });
+
+    test('publishes an interval overage warning without slot output', () {
+      const config = RaceConfig(
+        name: 'Sip and gel',
+        duration: Duration(minutes: 30),
+        timelineMode: TimelineMode.timeBased,
+        intervalMinutes: 15,
+        targetCarbsGPerHr: 80,
+        strategy: Strategy.steady,
+        selectedProducts: [
+          ProductSelection(productId: 'sis-beta-fuel-drink', quantity: 1),
+          ProductSelection(productId: 'gel-1', quantity: 1),
+        ],
+      );
+      final plan = generatePlan(config, profile, [...builtInProducts, gel]);
+      final warning = plan.warnings.singleWhere(
+        (warning) => warning.code == WarningCode.intervalCarbsOverTarget,
+      );
+      expect(warning.context?['timeMinutes'], 30);
+      expect(warning.context?['overageGrams'], 5.5);
+    });
+
     test('simple 2-hour race with steady strategy', () {
       final config = RaceConfig(
         name: 'Test Race',
@@ -131,9 +181,8 @@ void main() {
 
       final plan = generatePlan(config, profile, [gel]);
 
-      expect(plan.entries.length, 6); // 120min / 20min
-      expect(plan.entries.first.carbsTotal, greaterThan(0));
-      expect(plan.entries.last.cumulativeCarbs, greaterThan(0));
+      expect(plan.events, isNotEmpty);
+      expect(plan.events.every((event) => event.carbs > 0), isTrue);
       expect(plan.summary.totalCarbs, greaterThan(0));
       expect(plan.summary.averageGPerHr, greaterThan(0));
       expect(
@@ -220,13 +269,15 @@ void main() {
 
       final plan = generatePlan(config, profile, [gel]);
 
-      expect(plan.entries, isEmpty);
+      expect(plan.events, isEmpty);
+      expect(plan.drinks, isEmpty);
+      expect(plan.carbCurve, isEmpty);
       expect(plan.summary.totalCarbs, 0);
       expect(plan.summary.averageGPerHr, 0);
       expect(plan.summary.totalWaterMl, 0);
     });
 
-    test('empty product catalog produces entries with no servings', () {
+    test('empty product catalog produces no timed intake', () {
       final config = RaceConfig(
         name: 'Starved',
         duration: Duration(hours: 2),
@@ -239,12 +290,13 @@ void main() {
 
       final plan = generatePlan(config, profile, const []);
 
-      expect(plan.entries, isNotEmpty);
-      expect(plan.entries.every((e) => e.products.isEmpty), true);
+      expect(plan.events, isEmpty);
+      expect(plan.drinks, isEmpty);
+      expect(plan.carbCurve, isEmpty);
       expect(plan.summary.totalCarbs, 0);
     });
 
-    test('empty selectedProducts produces entries with no servings', () {
+    test('empty selectedProducts produces no timed intake', () {
       final config = RaceConfig(
         name: 'Unpacked',
         duration: Duration(hours: 2),
@@ -257,8 +309,9 @@ void main() {
 
       final plan = generatePlan(config, profile, [gel]);
 
-      expect(plan.entries, isNotEmpty);
-      expect(plan.entries.every((e) => e.products.isEmpty), true);
+      expect(plan.events, isEmpty);
+      expect(plan.drinks, isEmpty);
+      expect(plan.carbCurve, isEmpty);
       expect(plan.summary.totalCarbs, 0);
     });
 
@@ -466,14 +519,9 @@ void main() {
 
       final plan = generatePlan(config, profile, [gel]);
 
-      final expectedGlucose = plan.entries.fold<double>(
-        0,
-        (a, e) => a + e.carbsGlucose,
-      );
-      final expectedFructose = plan.entries.fold<double>(
-        0,
-        (a, e) => a + e.carbsFructose,
-      );
+      final portions = plan.events.fold<double>(0, (sum, e) => sum + e.portion);
+      final expectedGlucose = portions * gel.glucoseGrams;
+      final expectedFructose = portions * gel.fructoseGrams;
       expect(plan.summary.totalGlucose, closeTo(expectedGlucose, 1e-9));
       expect(plan.summary.totalFructose, closeTo(expectedFructose, 1e-9));
     });

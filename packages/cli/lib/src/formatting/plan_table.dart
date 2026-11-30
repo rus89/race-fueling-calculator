@@ -1,92 +1,99 @@
-// ABOUTME: Renders the fueling plan as a formatted terminal table with explicit color contract.
-// ABOUTME: Inserts a Dist column for distance-based plans; truncates long product names.
+// ABOUTME: Renders timed solid-fuel actions and separate sip instructions.
+// ABOUTME: Preserves terminal colors, distance marks, and independent aid stops.
 import 'package:race_fueling_core/core.dart';
 import 'color.dart';
 
-// Both Unicode " │ " and ASCII " | " are 3 visible chars wide, so column-width
-// math is independent of which glyph is rendered.
 const _separatorWidth = 3;
 
 String formatPlanTable(FuelingPlan plan, {required bool useColor}) {
   final buf = StringBuffer();
-  final hasDistance = plan.entries.any((e) => e.distanceMark != null);
+  for (final drink in plan.drinks) {
+    buf.writeln('Sip ${drink.productName}');
+    for (final bottle in drink.bottles) {
+      buf.writeln(
+        '  ${_formatDuration(bottle.startTime)}–${_formatDuration(bottle.endTime)}: '
+        '${_number(bottle.portion)} serving, ${_number(bottle.carbs)}g carbs',
+      );
+    }
+    buf.writeln();
+  }
 
-  final headers = <String>[
+  final hasDistance = plan.events.any((event) => event.distanceMark != null);
+  final headers = [
     'Time',
     if (hasDistance) 'Dist',
     'Product',
-    'Carbs (G+F)',
+    'Portion',
+    'Carbs',
     'Cumul.',
-    'Caffeine',
-    'Water',
   ];
-  final widths = <int>[8, if (hasDistance) 7, 25, 14, 8, 10, 8];
-
+  final widths = [8, if (hasDistance) 7, 25, 8, 10, 10];
   final totalWidth =
       widths.reduce((a, b) => a + b) + (widths.length - 1) * _separatorWidth;
-
   buf.writeln(_row(headers, widths, useColor: useColor, bolded: true));
   buf.writeln((useColor ? '─' : '-') * totalWidth);
 
-  for (final entry in plan.entries) {
-    final aid = entry.aidStation;
-    if (aid != null) {
-      buf.writeln(_aidStationLine(entry.timeMark, aid, useColor: useColor));
+  final stations = <({Duration time, AidStation station})>[];
+  for (final station in plan.raceConfig.aidStations) {
+    final minute = projectAidStationMin(
+      station,
+      totalKm: plan.raceConfig.distanceKm,
+      durationMin: plan.raceConfig.duration.inMinutes,
+    );
+    if (minute != null &&
+        minute >= 0 &&
+        minute <= plan.raceConfig.duration.inMinutes) {
+      stations.add((time: Duration(minutes: minute), station: station));
     }
-
-    final cells = <String>[
-      _formatDuration(entry.timeMark),
-      if (hasDistance)
-        entry.distanceMark != null
-            ? '${entry.distanceMark!.toStringAsFixed(0)}km'
-            : '',
-      _productCell(entry, useColor: useColor),
-      '${entry.carbsTotal.toStringAsFixed(0)}g (${entry.carbsGlucose.toStringAsFixed(0)}+${entry.carbsFructose.toStringAsFixed(0)})',
-      '${entry.cumulativeCarbs.toStringAsFixed(0)}g',
-      entry.cumulativeCaffeine > 0
-          ? '${entry.cumulativeCaffeine.toStringAsFixed(0)}mg'
-          : '—',
-      entry.waterMl > 0 ? '${entry.waterMl.toStringAsFixed(0)}ml' : '—',
-    ];
-
-    buf.writeln(_row(cells, widths, useColor: useColor));
   }
-
+  stations.sort((a, b) => a.time.compareTo(b.time));
+  var stationIndex = 0;
+  for (final event in plan.events) {
+    while (stationIndex < stations.length &&
+        stations[stationIndex].time <= event.time) {
+      final stop = stations[stationIndex++];
+      buf.writeln(_aidStationLine(stop.time, stop.station, useColor: useColor));
+    }
+    final distance = event.distanceMark;
+    buf.writeln(
+      _row(
+        [
+          _formatDuration(event.time),
+          if (hasDistance) distance == null ? '' : '${_number(distance)}km',
+          _productCell(event.productName),
+          _number(event.portion),
+          '${_number(event.carbs)}g',
+          '${_number(event.cumulativeCarbs)}g',
+        ],
+        widths,
+        useColor: useColor,
+      ),
+    );
+  }
+  while (stationIndex < stations.length) {
+    final stop = stations[stationIndex++];
+    buf.writeln(_aidStationLine(stop.time, stop.station, useColor: useColor));
+  }
   return buf.toString();
 }
 
 String _aidStationLine(
-  Duration timeMark,
-  AidStation aid, {
+  Duration time,
+  AidStation station, {
   required bool useColor,
 }) {
   final dash = useColor ? '──' : '--';
-  final mins = timeMark.inMinutes;
-  final refillStr = aid.refill.isEmpty
+  final refill = station.refill.isEmpty
       ? '(no refill)'
-      : 'refill: ${aid.refill.join(', ')}';
-  return '$dash AID @ +${mins}min $dash $refillStr';
+      : 'refill: ${station.refill.join(', ')}';
+  return '$dash AID @ ${_formatDuration(time)} (+${time.inMinutes}min) $dash $refill';
 }
 
-String _productCell(PlanEntry entry, {required bool useColor}) {
-  if (entry.products.isEmpty) {
-    if (entry.effectiveDrinkCarbs > 0) {
-      // Sip-bottle continuation: rider is mid-sip on a previously-started
-      // bottle, so no new product fires this slot.
-      final carbs = entry.effectiveDrinkCarbs.toStringAsFixed(0);
-      return dim('~ sip bottle (${carbs}g)', enabled: useColor);
-    }
-    return dim('—', enabled: useColor);
-  }
-  final raw = entry.products
-      .map((p) => '${p.productName}${p.servings > 1 ? " x${p.servings}" : ""}')
-      .join(', ');
-  // Truncate to 24 visible chars + ellipsis when overflowing the 25-wide cell.
-  if (visibleWidth(raw) > 25) {
-    return '${raw.substring(0, 24)}…';
-  }
-  return raw;
-}
+String _productCell(String name) =>
+    visibleWidth(name) > 25 ? '${name.substring(0, 24)}…' : name;
+
+String _number(double value) =>
+    value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
 String _row(
   List<String> cells,
@@ -94,16 +101,12 @@ String _row(
   required bool useColor,
   bool bolded = false,
 }) {
-  final sep = useColor ? ' │ ' : ' | ';
-  final parts = <String>[
+  final separator = useColor ? ' │ ' : ' | ';
+  final line = [
     for (var i = 0; i < cells.length; i++) padVisibleRight(cells[i], widths[i]),
-  ];
-  final line = parts.join(sep);
+  ].join(separator);
   return bolded ? bold(line, enabled: useColor) : line;
 }
 
-String _formatDuration(Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60);
-  return '$h:${m.toString().padLeft(2, '0')}';
-}
+String _formatDuration(Duration time) =>
+    '${time.inHours}:${time.inMinutes.remainder(60).toString().padLeft(2, '0')}';

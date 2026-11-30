@@ -4,7 +4,6 @@ import 'package:test/test.dart';
 import 'package:race_fueling_core/src/data/built_in_products.dart';
 import 'package:race_fueling_core/src/engine/product_allocator.dart';
 import 'package:race_fueling_core/src/engine/timeline_builder.dart';
-import 'package:race_fueling_core/src/models/fueling_plan.dart';
 import 'package:race_fueling_core/src/models/product.dart';
 import 'package:race_fueling_core/src/models/race_config.dart';
 import 'package:race_fueling_core/src/models/warning.dart';
@@ -31,17 +30,75 @@ Product _drink({int sip = 60, double carbs = 80}) => Product(
   sipMinutes: sip,
 );
 
-Product _gel({double carbs = 25, double caffeine = 0}) => Product(
-  id: 'gel-$carbs-$caffeine',
-  name: 'Test Gel',
-  type: ProductType.gel,
-  carbsPerServing: carbs,
-  glucoseGrams: carbs * 0.55,
-  fructoseGrams: carbs * 0.45,
-  caffeineMg: caffeine,
-);
+Product _gel({double carbs = 25, double caffeine = 0, double water = 0}) =>
+    Product(
+      id: 'gel-$carbs-$caffeine',
+      name: 'Test Gel',
+      type: ProductType.gel,
+      carbsPerServing: carbs,
+      glucoseGrams: carbs * 0.55,
+      fructoseGrams: carbs * 0.45,
+      caffeineMg: caffeine,
+      waterRequiredMl: water,
+    );
 
 void main() {
+  group('allocator — half portions', () {
+    AllocationResult allocate(List<double> targets, Product gel) {
+      return allocateProducts(
+        slots: _slots(targets.length),
+        targetCarbsPerSlot: targets,
+        products: [gel],
+        selections: [ProductSelection(productId: gel.id, quantity: 1)],
+        aidStations: [],
+        stepMin: _stepMin,
+      );
+    }
+
+    test('half beats a permitted whole serving and skipping', () {
+      // At 00:15, the rolling target is 80 g/hr. Half delivers 60 g/hr,
+      // versus 120 g/hr from a whole serving or zero from skipping.
+      final result = allocate([20], _gel(carbs: 30, caffeine: 80, water: 240));
+
+      expect(result.events.single.portion, 0.5);
+      expect(result.events.single.carbs, 15);
+      expect(result.events.single.caffeineMg, 40);
+      expect(result.entries.single.carbsGlucose, closeTo(8.25, 0.001));
+      expect(result.entries.single.carbsFructose, closeTo(6.75, 0.001));
+      expect(result.entries.single.waterMl, 120);
+      expect(result.warnings, isEmpty);
+    });
+
+    test('two half portions use exactly one serving of inventory', () {
+      final result = allocate([
+        20,
+        20,
+        20,
+      ], _gel(carbs: 30, caffeine: 80, water: 240));
+
+      expect(result.events.map((event) => event.portion), [0.5, 0.5]);
+      expect(result.events.map((event) => event.time.inMinutes), [15, 30]);
+      expect(result.entries.map((entry) => entry.waterMl), [120, 120, 0]);
+      expect(result.entries.last.cumulativeCaffeine, 80);
+      expect(result.warnings.single.code, WarningCode.productDepleted);
+      expect(result.warnings.single.context?['timeMinutes'], 30);
+    });
+
+    test('chooses whole when its rolling fit ties half', () {
+      final result = allocate([22.5], _gel(carbs: 30));
+
+      expect(result.events.single.portion, 1);
+    });
+
+    test('skips a legal half when debt includes a target outside the hour', () {
+      // At 01:15 debt is 13 g, but only 3 g is still in the trailing-hour
+      // target. A legal 12 g half would move intake farther from that target.
+      final result = allocate([10, 0, 0, 0, 3], _gel(carbs: 24));
+
+      expect(result.events, isEmpty);
+    });
+  });
+
   group('allocator — drink as sip background', () {
     test('500ml drink with sipMinutes 60 spreads across 4 slots of 15min', () {
       final drink = _drink(sip: 60, carbs: 80);
@@ -73,7 +130,7 @@ void main() {
       }
     });
 
-    test('synthetic drink-start serving carries isDrinkStart = true', () {
+    test('a drink uses a bottle window instead of a solid event', () {
       final drink = _drink(sip: 60, carbs: 80);
       final result = allocateProducts(
         slots: _slots(18),
@@ -83,14 +140,13 @@ void main() {
         aidStations: [],
         stepMin: _stepMin,
       );
-      final drinkStartServings = result.entries
-          .expand((e) => e.products)
-          .where((p) => p.productId == drink.id && p.isDrinkStart)
-          .toList();
-      expect(drinkStartServings, isNotEmpty);
-      for (final s in drinkStartServings) {
-        expect(s.productName, contains('(sip start)'));
-      }
+      expect(result.events, isEmpty);
+      expect(result.drinks.single.productId, drink.id);
+      final bottle = result.drinks.single.bottles.single;
+      expect(bottle.startTime, Duration.zero);
+      expect(bottle.endTime, const Duration(hours: 1));
+      expect(bottle.carbs, 52);
+      expect(bottle.portion, 0.65);
     });
 
     test('drink does NOT start when target rate is below 30 g/hr threshold', () {
@@ -131,23 +187,17 @@ void main() {
         aidStations: [],
         stepMin: _stepMin,
       );
-      final gelCount = result.entries
-          .map(
-            (e) => e.products
-                .where((p) => p.productId == gel.id)
-                .fold<int>(0, (a, b) => a + b.servings),
-          )
-          .fold<int>(0, (a, b) => a + b);
-      // Roughly: target=20g, drink covers 13, debt accumulates 7g/slot × 18 ≈ 126g
-      // 25g gels needed: ~5 to match debt
-      expect(gelCount, inInclusiveRange(3, 8));
+      final portionsUsed = result.events.fold<double>(
+        0,
+        (sum, e) => sum + e.portion,
+      );
+      expect(portionsUsed, inInclusiveRange(3, 6));
     });
 
     test('slot over-delivery surfaces advisory warning', () {
       // Construct: target = 20g/slot, drink covers 13g (cap), debt builds
-      // until a 25g gel justifies and fires. The 25g gel + 13g drink = 38g
-      // step total against 20g target → 90% over → advisory threshold (20%)
-      // crossed; warning emitted on that slot.
+      // until half of a 25g gel fits. The 12.5g gel + 13g drink = 25.5g
+      // against a 20g target, which exceeds the 20% advisory threshold.
       final drink = _drink(sip: 60, carbs: 80);
       final gel = _gel(carbs: 25);
       final result = allocateProducts(
@@ -161,8 +211,7 @@ void main() {
         aidStations: [],
         stepMin: _stepMin,
       );
-      final overageWarnings = result.entries
-          .expand((e) => e.warnings)
+      final overageWarnings = result.warnings
           .where((w) => w.code == WarningCode.intervalCarbsOverTarget)
           .toList();
       expect(
@@ -175,10 +224,10 @@ void main() {
       final warning = overageWarnings.first;
       expect(warning.severity, Severity.advisory);
       expect(warning.title, 'Carbs above interval target');
-      expect(warning.detail, contains('18 g (90%) above its carb target'));
+      expect(warning.detail, contains('6 g (28%) above its carb target'));
     });
 
-    test('40g gel does NOT fire when pooled debt is 14g', () {
+    test('40g gel can fire as a half when pooled debt is 14g', () {
       final drink = _drink(sip: 60, carbs: 80);
       final bigGel = _gel(carbs: 40);
       final result = allocateProducts(
@@ -192,10 +241,25 @@ void main() {
         aidStations: [],
         stepMin: _stepMin,
       );
-      final fired = result.entries.any(
-        (e) => e.products.any((p) => p.productId == bigGel.id),
+      expect(result.events.single.portion, 0.5);
+      expect(result.events.single.carbs, 20);
+    });
+
+    test('a half must also pass the oversize cutoff', () {
+      final drink = _drink(sip: 60, carbs: 80);
+      final bigGel = _gel(carbs: 50);
+      final result = allocateProducts(
+        slots: _slots(2),
+        targetCarbsPerSlot: _evenTargets(2, 80),
+        products: [drink, bigGel],
+        selections: [
+          ProductSelection(productId: drink.id, quantity: 1),
+          ProductSelection(productId: bigGel.id, quantity: 1),
+        ],
+        aidStations: [],
+        stepMin: _stepMin,
       );
-      expect(fired, isFalse, reason: '40g gel too big for 14g pooled debt');
+      expect(result.events, isEmpty, reason: '25g is too big for 14g of debt');
     });
   });
 
@@ -293,7 +357,6 @@ void main() {
         ],
         stepMin: _stepMin,
       );
-      expect(result.entries[5].aidStation, isNotNull);
       expect(result.entries[5].effectiveDrinkCarbs, 0);
       expect(result.entries[6].effectiveDrinkCarbs, 13);
       expect(
@@ -314,7 +377,6 @@ void main() {
         ],
         stepMin: _stepMin,
       );
-      expect(result.entries.last.aidStation, isNotNull);
       expect(result.drinks.single.bottles, hasLength(1));
       expect(
         result.drinks.single.bottles.single.endTime,
@@ -336,7 +398,7 @@ void main() {
         stepMin: _stepMin,
       );
 
-      final warning = result.entries[1].warnings.single;
+      final warning = result.warnings.single;
       expect(warning.code, WarningCode.aidStationsMerged);
       expect(warning.severity, Severity.advisory);
       expect(warning.title, 'Aid station refills combined');
@@ -349,11 +411,11 @@ void main() {
 
   group('allocator — discipline parameter ignored (data-only)', () {
     test(
-      'two configs differing only by discipline produce identical entries',
+      'two configs differing only by discipline produce identical actions',
       () {
         final drink = _drink();
         final gel = _gel();
-        List<PlanEntry> run(Discipline? d) {
+        AllocationResult run(Discipline? d) {
           return allocateProducts(
             slots: _slots(8),
             targetCarbsPerSlot: _evenTargets(8, 80),
@@ -365,10 +427,13 @@ void main() {
             aidStations: [],
             stepMin: _stepMin,
             discipline: d,
-          ).entries;
+          );
         }
 
-        expect(run(Discipline.xcm), equals(run(Discipline.road)));
+        final xcm = run(Discipline.xcm);
+        final road = run(Discipline.road);
+        expect(xcm.events, road.events);
+        expect(xcm.drinks, road.drinks);
       },
     );
   });
@@ -420,24 +485,9 @@ void main() {
           inInclusiveRange(75, 85),
           reason: 'avg=$avg should be ±5 of 80g/hr target',
         );
-        final gelCount = result.entries.fold<int>(
-          0,
-          (s, e) =>
-              s +
-              e.products
-                  .where((p) => !p.productName.toLowerCase().contains('mix'))
-                  .fold<int>(0, (a, b) => a + b.servings),
-        );
+        expect(result.events, isNotEmpty);
         expect(
-          gelCount,
-          greaterThan(0),
-          reason: 'gels should appear in the rotation',
-        );
-        final allEntryWarnings = result.entries
-            .expand((e) => e.warnings)
-            .toList();
-        expect(
-          allEntryWarnings.any(
+          result.warnings.any(
             (w) =>
                 w.severity == Severity.advisory &&
                 w.code == WarningCode.intervalCarbsOverTarget,

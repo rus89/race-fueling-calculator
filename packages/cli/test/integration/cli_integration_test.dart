@@ -58,8 +58,20 @@ void main() {
     final plan = generatePlan(loaded!, loadedProfile!, allProducts);
 
     // 4. Verify plan
-    expect(plan.entries, isNotEmpty);
-    expect(plan.entries.length, 12); // 240min / 20min
+    expect(plan.events, isNotEmpty);
+    expect(plan.drinks, isNotEmpty);
+    expect(plan.events.every((event) => event.portion % 0.5 == 0), isTrue);
+    final actionCarbs = plan.events.fold(
+      0.0,
+      (sum, event) => sum + event.carbs,
+    );
+    final drinkCarbs = plan.drinks.fold(
+      0.0,
+      (sum, drink) =>
+          sum + drink.bottles.fold(0.0, (sum, bottle) => sum + bottle.carbs),
+    );
+    expect(actionCarbs + drinkCarbs, closeTo(plan.summary.totalCarbs, 0.001));
+    expect(plan.toJson(), isNot(contains('entries')));
     expect(plan.summary.totalCarbs, greaterThan(0));
     expect(plan.summary.averageGPerHr, greaterThan(0));
     expect(plan.summary.environmentalNotes, isNotEmpty); // altitude

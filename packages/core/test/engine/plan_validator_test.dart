@@ -2,25 +2,35 @@
 // ABOUTME: Verifies gut tolerance, caffeine limits, fuel gaps, and G:F ratio checks.
 import 'package:test/test.dart';
 import 'package:race_fueling_core/src/engine/plan_validator.dart';
-import 'package:race_fueling_core/src/models/fueling_plan.dart';
+import 'package:race_fueling_core/src/engine/carb_curve.dart';
+import 'package:race_fueling_core/src/engine/allocation_slot.dart';
 import 'package:race_fueling_core/src/models/athlete_profile.dart';
 import 'package:race_fueling_core/src/models/race_config.dart';
 import 'package:race_fueling_core/src/models/warning.dart';
 
-PlanEntry _entry({
+AllocationSlot _entry({
   required int minutes,
   double glucose = 20,
   double fructose = 10,
   double caffeine = 0,
-}) => PlanEntry(
+}) => AllocationSlot(
   timeMark: Duration(minutes: minutes),
-  products: [],
   carbsGlucose: glucose,
   carbsFructose: fructose,
   carbsTotal: glucose + fructose,
-  cumulativeCarbs: 0, // not used by validator directly
   cumulativeCaffeine: caffeine,
   waterMl: 0,
+);
+
+List<Warning> _validateSlots(
+  List<AllocationSlot> entries,
+  AthleteProfile profile,
+  Duration duration,
+) => validatePlan(
+  entries,
+  profile,
+  duration,
+  carbCurve: buildCarbCurve(entries, duration),
 );
 
 Iterable<Warning> _ratioWarnings(List<Warning> warnings) => warnings.where(
@@ -44,7 +54,7 @@ void main() {
         _entry(minutes: 60, glucose: 12, fructose: 8),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 1));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 1));
       expect(warnings, isEmpty);
     });
 
@@ -56,7 +66,7 @@ void main() {
         _entry(minutes: 60, glucose: 20, fructose: 10),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 1));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 1));
       expect(
         warnings.any(
           (w) =>
@@ -68,7 +78,7 @@ void main() {
     });
 
     test('gut tolerance uses the elapsed rate before the first hour', () {
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         [_entry(minutes: 15, glucose: 12, fructose: 8)],
         profile,
         const Duration(minutes: 45),
@@ -88,7 +98,7 @@ void main() {
     });
 
     test('gut tolerance allows a rate exactly 15% above training', () {
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         [_entry(minutes: 60, glucose: 72, fructose: 43)],
         profile.copyWith(gutToleranceGPerHr: 100),
         const Duration(hours: 1),
@@ -107,7 +117,7 @@ void main() {
         _entry(minutes: 60, glucose: 25, fructose: 0),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 1));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 1));
       final warning = warnings.singleWhere(
         (w) => w.code == WarningCode.singleSourceOverload,
       );
@@ -121,29 +131,25 @@ void main() {
       // 3 x 150mg = 450mg cumulative, which exceeds the 400mg threshold.
       final entries = [
         _entry(minutes: 20, caffeine: 150),
-        PlanEntry(
+        AllocationSlot(
           timeMark: Duration(minutes: 40),
-          products: [],
           carbsGlucose: 20,
           carbsFructose: 10,
           carbsTotal: 30,
-          cumulativeCarbs: 0,
           cumulativeCaffeine: 300,
           waterMl: 0,
         ),
-        PlanEntry(
+        AllocationSlot(
           timeMark: Duration(minutes: 60),
-          products: [],
           carbsGlucose: 20,
           carbsFructose: 10,
           carbsTotal: 30,
-          cumulativeCarbs: 0,
           cumulativeCaffeine: 450,
           waterMl: 0,
         ),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 1));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 1));
       final warning = warnings.singleWhere(
         (w) => w.code == WarningCode.caffeineCeiling,
       );
@@ -162,29 +168,29 @@ void main() {
       );
       final entries = [
         _entry(minutes: 20),
-        PlanEntry(
+        AllocationSlot(
           timeMark: Duration(minutes: 40),
-          products: [],
           carbsGlucose: 20,
           carbsFructose: 10,
           carbsTotal: 30,
-          cumulativeCarbs: 0,
           cumulativeCaffeine: 200,
           waterMl: 0,
         ),
-        PlanEntry(
+        AllocationSlot(
           timeMark: Duration(minutes: 60),
-          products: [],
           carbsGlucose: 20,
           carbsFructose: 10,
           carbsTotal: 30,
-          cumulativeCarbs: 0,
           cumulativeCaffeine: 370,
           waterMl: 0,
         ),
       ];
 
-      final warnings = validatePlan(entries, lightProfile, Duration(hours: 1));
+      final warnings = _validateSlots(
+        entries,
+        lightProfile,
+        Duration(hours: 1),
+      );
       final warning = warnings.singleWhere(
         (w) => w.code == WarningCode.caffeineCeiling,
       );
@@ -203,7 +209,7 @@ void main() {
         _entry(minutes: 60, glucose: 15, fructose: 5),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 1));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 1));
       final warning = warnings.singleWhere(
         (w) => w.code == WarningCode.fuelingGap,
       );
@@ -220,7 +226,7 @@ void main() {
         _entry(minutes: 60, glucose: 30, fructose: 2),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 1));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 1));
       final warning = _ratioWarnings(warnings).single;
       expect(warning.code, WarningCode.lowGlucoseFructoseRatio);
       expect(warning.severity, Severity.advisory);
@@ -242,7 +248,7 @@ void main() {
         _entry(minutes: 60, glucose: 12, fructose: 6),
       ];
 
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         entries,
         highGutProfile,
         Duration(hours: 1),
@@ -263,7 +269,7 @@ void main() {
         _entry(minutes: 60, glucose: 12, fructose: 6),
       ];
 
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         entries,
         highGutProfile,
         Duration(hours: 1),
@@ -287,7 +293,7 @@ void main() {
         _entry(minutes: 60, glucose: 10, fructose: 7),
       ];
 
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         entries,
         highGutProfile,
         Duration(hours: 1),
@@ -308,7 +314,7 @@ void main() {
         _entry(minutes: 60, glucose: 10, fructose: 10),
       ];
 
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         entries,
         highGutProfile,
         Duration(hours: 1),
@@ -329,7 +335,7 @@ void main() {
         _entry(minutes: 60, glucose: 8.34, fructose: 8.75),
       ];
 
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         entries,
         highGutProfile,
         Duration(hours: 1),
@@ -354,7 +360,7 @@ void main() {
         _entry(minutes: 60, glucose: 0, fructose: 20),
       ];
 
-      final warnings = validatePlan(
+      final warnings = _validateSlots(
         entries,
         highGutProfile,
         Duration(hours: 1),
@@ -374,7 +380,7 @@ void main() {
         _entry(minutes: 120, glucose: 6, fructose: 4),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 2));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 2));
       final warning = warnings.singleWhere(
         (w) => w.code == WarningCode.carbDrop,
       );
@@ -396,7 +402,7 @@ void main() {
         _entry(minutes: 120, glucose: 20, fructose: 10),
       ];
 
-      final warnings = validatePlan(entries, profile, Duration(hours: 2));
+      final warnings = _validateSlots(entries, profile, Duration(hours: 2));
       expect(
         warnings.map((w) => w.code),
         isNot(contains(WarningCode.carbDrop)),
@@ -404,7 +410,7 @@ void main() {
     });
 
     test('empty plan produces no warnings', () {
-      final warnings = validatePlan([], profile, Duration(hours: 2));
+      final warnings = _validateSlots([], profile, Duration(hours: 2));
       expect(warnings, isEmpty);
     });
   });

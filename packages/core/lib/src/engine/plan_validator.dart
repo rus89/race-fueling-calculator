@@ -3,23 +3,19 @@
 import '../formatting/fueling_readout.dart';
 import '../models/athlete_profile.dart';
 import '../models/carb_sample.dart';
-import '../models/fueling_plan.dart';
+import 'allocation_slot.dart';
 import '../models/race_config.dart';
 import '../models/warning.dart';
-import 'carb_curve.dart';
 
 List<Warning> validatePlan(
-  List<PlanEntry> entries,
+  List<AllocationSlot> entries,
   AthleteProfile profile,
   Duration raceDuration, {
-  List<CarbSample>? carbCurve,
+  required List<CarbSample> carbCurve,
 }) {
   final warnings = <Warning>[];
 
-  final gutWarning = _checkGutTolerance(
-    carbCurve ?? buildCarbCurve(entries, raceDuration),
-    profile,
-  );
+  final gutWarning = _checkGutTolerance(carbCurve, profile);
   if (gutWarning != null) warnings.add(gutWarning);
   warnings.addAll(_checkSingleSource(entries, raceDuration));
   warnings.addAll(_checkCaffeine(entries, profile));
@@ -167,7 +163,7 @@ Warning? _checkGutTolerance(
 }
 
 List<Warning> _checkSingleSource(
-  List<PlanEntry> entries,
+  List<AllocationSlot> entries,
   Duration raceDuration,
 ) {
   const limitGPerHr = 60;
@@ -212,7 +208,10 @@ List<Warning> _checkSingleSource(
 // `caffeineSensitivity` field to AthleteProfile (low / normal / high),
 // regenerate .g.dart, write a storage migration for existing profiles, and
 // gate these thresholds on the field. Tracked in JOURNAL.md KI-9.
-List<Warning> _checkCaffeine(List<PlanEntry> entries, AthleteProfile profile) {
+List<Warning> _checkCaffeine(
+  List<AllocationSlot> entries,
+  AthleteProfile profile,
+) {
   const limitMg = 400;
   const limitMgPerKg = 6;
   final warnings = <Warning>[];
@@ -258,7 +257,7 @@ List<Warning> _checkCaffeine(List<PlanEntry> entries, AthleteProfile profile) {
   return warnings;
 }
 
-List<Warning> _checkGaps(List<PlanEntry> entries) {
+List<Warning> _checkGaps(List<AllocationSlot> entries) {
   final warnings = <Warning>[];
   var prevMin = 0;
 
@@ -288,7 +287,7 @@ List<Warning> _checkGaps(List<PlanEntry> entries) {
   return warnings;
 }
 
-List<Warning> _checkRatio(List<PlanEntry> entries, Duration raceDuration) {
+List<Warning> _checkRatio(List<AllocationSlot> entries, Duration raceDuration) {
   final warnings = <Warning>[];
   final totalMin = raceDuration.inMinutes;
 
@@ -340,7 +339,10 @@ List<Warning> _checkRatio(List<PlanEntry> entries, Duration raceDuration) {
 // Warns when the second half of the race averages significantly fewer
 // carbs than the first half and the strategy is not back-load.
 // A >20% drop suggests the plan front-loads by accident, not design.
-List<Warning> _checkCarbDrop(List<PlanEntry> entries, Duration raceDuration) {
+List<Warning> _checkCarbDrop(
+  List<AllocationSlot> entries,
+  Duration raceDuration,
+) {
   final warnings = <Warning>[];
   if (entries.isEmpty) return warnings;
 

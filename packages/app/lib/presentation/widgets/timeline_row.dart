@@ -23,7 +23,7 @@ class TimelineRow extends StatelessWidget {
 
   factory TimelineRow.fuel(FuelEvent event) => TimelineRow._(
     time: event.time,
-    instruction: 'Take ${_amount(event.portion)} × ${event.productName}',
+    instruction: 'Take ${_portion(event.portion)} × ${event.productName}',
     detail: [
       '${_amount(event.carbs)} g carbs',
       if (event.caffeineMg > 0) '${_amount(event.caffeineMg)} mg caffeine',
@@ -61,6 +61,9 @@ class TimelineRow extends StatelessWidget {
 
   static String _amount(double value) =>
       value.toStringAsFixed(value.truncateToDouble() == value ? 0 : 1);
+
+  static String _portion(double portion) =>
+      portion == 0.5 ? '½' : _amount(portion);
 
   static String _bottleAmount(double portion) =>
       portion == 1 ? '1 serving' : '${(portion * 100).round()}% of a serving';

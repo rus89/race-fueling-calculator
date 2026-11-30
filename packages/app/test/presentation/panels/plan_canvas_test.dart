@@ -57,7 +57,7 @@ void main() {
     expect(find.text('Andalucía Bike Race — Stage 3'), findsOneWidget);
   });
 
-  testWidgets('shows timed sip windows and whole gels for the XCM example', (
+  testWidgets('shows timed sip windows and half gels for the XCM example', (
     tester,
   ) async {
     await sizeCanvas(tester);
@@ -69,10 +69,13 @@ void main() {
       '00:00 to 01:00. Sip SiS Beta Fuel Drink. 65% of a serving · 52 g carbs',
     );
     final firstGel = find.bySemanticsLabel(
-      '01:30. Take 1 × Maurten Gel 100 CAF 100. 25 g carbs · 100 mg caffeine',
+      '00:30. Take ½ × Precision Fuel PF 30 Gel. 15 g carbs',
     );
     final aidStop = find.bySemanticsLabel(
       '01:30. Aid station. Collect 1 refill item',
+    );
+    final gelAtAid = find.bySemanticsLabel(
+      '01:30. Take ½ × Precision Fuel PF 30 Gel. 15 g carbs',
     );
     final lastBottle = find.bySemanticsLabel(
       '04:00 to 04:30. Sip Maurten Drink Mix 160. 50% of a serving · 20 g carbs',
@@ -81,6 +84,7 @@ void main() {
     expect(firstBottle, findsOneWidget);
     expect(firstGel, findsOneWidget);
     expect(aidStop, findsOneWidget);
+    expect(gelAtAid, findsOneWidget);
     expect(lastBottle, findsOneWidget);
     expect(
       tester.getTopLeft(firstBottle).dy,
@@ -92,7 +96,7 @@ void main() {
     );
     expect(
       tester.getTopLeft(aidStop).dy,
-      lessThan(tester.getTopLeft(firstGel).dy),
+      lessThan(tester.getTopLeft(gelAtAid).dy),
     );
     expect(find.byKey(const Key('bar.target')), findsNothing);
     expect(find.text('sipping bottle'), findsNothing);
@@ -311,8 +315,8 @@ void main() {
     tester,
   ) async {
     await sizeCanvas(tester);
-    // Zero-duration race produces no timeline slots → FuelingPlan.entries
-    // is empty. This is the path the empty-state CTA catches (the user
+    // A zero-duration race produces no fuel events or sip windows.
+    // This is the path the empty-state CTA catches (the user
     // cleared duration or hasn't set one yet).
     final seed = PlannerState.seed();
     final fake = FakePlanStorage()

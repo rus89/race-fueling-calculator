@@ -32,7 +32,9 @@ void main() {
     await c.read(plannerNotifierProvider.future);
     final async = c.read(planProvider);
     expect(async.hasValue, isTrue);
-    expect(async.requireValue.entries, isNotEmpty);
+    expect(async.requireValue.events, isNotEmpty);
+    expect(async.requireValue.drinks, isNotEmpty);
+    expect(async.requireValue.carbCurve, isNotEmpty);
   });
 
   test('planProvider preserves AsyncError when storage load throws', () async {

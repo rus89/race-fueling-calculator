@@ -43,6 +43,33 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a half gel shows an actionable half portion', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      wrap(
+        TimelineRow.fuel(
+          const FuelEvent(
+            time: Duration(minutes: 15),
+            productId: 'test-gel',
+            productName: 'Race Gel',
+            portion: 0.5,
+            carbs: 12.5,
+            caffeineMg: 50,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Take ½ × Race Gel'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        '00:15. Take ½ × Race Gel. 12.5 g carbs · 50 mg caffeine',
+      ),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
   testWidgets('a caffeine-free gel omits the caffeine amount', (tester) async {
     await tester.pumpWidget(
       wrap(

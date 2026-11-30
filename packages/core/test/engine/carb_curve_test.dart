@@ -1,21 +1,22 @@
 // ABOUTME: Tests how the rolling carb curve counts solids and sip credits.
 // ABOUTME: Covers uneven slots, race boundaries, and plans without intake.
 import 'package:race_fueling_core/src/engine/carb_curve.dart';
-import 'package:race_fueling_core/src/models/fueling_plan.dart';
+import 'package:race_fueling_core/src/engine/allocation_slot.dart';
 import 'package:test/test.dart';
 
-PlanEntry _entry(int minute, {required double carbs, double drinkCarbs = 0}) =>
-    PlanEntry(
-      timeMark: Duration(minutes: minute),
-      products: const [],
-      carbsGlucose: 0,
-      carbsFructose: 0,
-      carbsTotal: carbs,
-      cumulativeCarbs: 0,
-      cumulativeCaffeine: 0,
-      waterMl: 0,
-      effectiveDrinkCarbs: drinkCarbs,
-    );
+AllocationSlot _entry(
+  int minute, {
+  required double carbs,
+  double drinkCarbs = 0,
+}) => AllocationSlot(
+  timeMark: Duration(minutes: minute),
+  carbsGlucose: 0,
+  carbsFructose: 0,
+  carbsTotal: carbs,
+  cumulativeCaffeine: 0,
+  waterMl: 0,
+  effectiveDrinkCarbs: drinkCarbs,
+);
 
 void main() {
   test('spreads the credited sip carbs over each actual slot', () {

@@ -124,9 +124,7 @@ FuelingPlan generatePlan(
   ];
 
   // Step 7: Build summary
-  final totalCarbs = adjustedEntries.isEmpty
-      ? 0.0
-      : adjustedEntries.last.cumulativeCarbs;
+  final totalCarbs = actualTotal;
   final totalCaffeine = adjustedEntries.isEmpty
       ? 0.0
       : adjustedEntries.last.cumulativeCaffeine;
@@ -154,7 +152,6 @@ FuelingPlan generatePlan(
 
   return FuelingPlan(
     raceConfig: config,
-    entries: adjustedEntries,
     events: allocation.events,
     drinks: allocation.drinks,
     carbCurve: carbCurve,

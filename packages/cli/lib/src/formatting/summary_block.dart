@@ -13,6 +13,12 @@ String formatSummaryBlock(FuelingPlan plan, {required bool useColor}) {
   );
   buf.writeln('Total carbs:      ${s.totalCarbs.toStringAsFixed(0)}g');
   buf.writeln('Average:          ${s.averageGPerHr.toStringAsFixed(1)}g/hr');
+  final peak = CarbSample.peakOf(plan.carbCurve);
+  if (peak != null) {
+    buf.writeln(
+      'Peak rolling:     ${formatCarbRate(peak.rollingGPerHr)}g/hr at ${formatElapsedClock(peak.time)}',
+    );
+  }
   buf.writeln('Total caffeine:   ${s.totalCaffeineMg.toStringAsFixed(0)}mg');
   buf.writeln(
     'G:F ratio:        1:${s.glucoseFructoseRatio.toStringAsFixed(2)}',

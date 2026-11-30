@@ -11,19 +11,25 @@ part 'fuel_event.g.dart';
 class FuelEvent extends Equatable {
   @JsonKey(fromJson: durationFromJson, toJson: durationToJson)
   final Duration time;
+  @JsonKey(includeIfNull: false)
+  final double? distanceMark;
   final String productId;
   final String productName;
   final double portion;
   final double carbs;
   final double caffeineMg;
+  @JsonKey(defaultValue: 0.0)
+  final double cumulativeCarbs;
 
   const FuelEvent({
     required this.time,
+    this.distanceMark,
     required this.productId,
     required this.productName,
     required this.portion,
     required this.carbs,
     required this.caffeineMg,
+    this.cumulativeCarbs = 0.0,
   });
 
   factory FuelEvent.fromJson(Map<String, dynamic> json) =>
@@ -34,10 +40,12 @@ class FuelEvent extends Equatable {
   @override
   List<Object?> get props => [
     time,
+    distanceMark,
     productId,
     productName,
     portion,
     carbs,
     caffeineMg,
+    cumulativeCarbs,
   ];
 }
