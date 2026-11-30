@@ -1441,3 +1441,11 @@ Workspace and Flutter analysis were clean. All 269 core, 273 CLI, and 315 Flutte
 `python3 scripts/preview-web.py` builds a Flutter web release into a temporary directory, uses bundled renderer assets, and announces its own loopback URL after an HTTP probe succeeds. The preview serves the fresh build on an available port and removes its temporary output when it stops.
 
 A real release built and served from a working directory outside the repository. The first request to the printed URL returned the app, and `main.dart.js` returned HTTP 200. Ctrl+C closed the preview and removed its build directory while an independent listener remained available. A failed build and a build without an index both exited without publishing a URL. Flutter still reports the existing Cupertino icon-font warning.
+
+## 2026-11-30 — Repeatable Chrome release smoke check
+
+`node scripts/smoke-web.mjs <preview-url>` opens an isolated Chrome profile and writes the checked-in Andalucía Stage 3 fixture to the working-plan store before Flutter starts. It reads the rendered interface through Chrome's accessibility tree and changes the real target slider with keyboard input. The preview remains available after the check exits.
+
+Repeated runs against the fresh release showed 362 g and nine timed solid actions at 80 g/hr, then 270 g displayed (269.5 g before rounding) and five timed solid actions at 60 g/hr. Both views showed five drink windows and the SiS pickups at 01:30 and 03:00. Chrome reported zero uncaught errors or failed local requests. A disposable fixture with a unique race name verified that the app read the saved fixture. Separate local error cases verified that the check exited with failures for an HTTP 404 asset, a broken asset connection, and an uncaught JavaScript exception.
+
+Workspace and Flutter analysis were clean. All 269 core, 273 CLI, and 315 Flutter tests passed. The Dart quality review passed.

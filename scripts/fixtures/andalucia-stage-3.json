@@ -1,0 +1,31 @@
+{
+  "raceConfig": {
+    "schema_version": 2,
+    "name": "Andalucía Bike Race — Stage 3",
+    "duration": 270,
+    "distanceKm": 90,
+    "timelineMode": "time_based",
+    "intervalMinutes": 15,
+    "targetCarbsGPerHr": 80,
+    "strategy": "steady",
+    "discipline": "xcm",
+    "selectedProducts": [
+      {"productId": "sis-beta-fuel-drink", "quantity": 2},
+      {"productId": "maurten-160", "quantity": 4},
+      {"productId": "maurten-gel-100-caf", "quantity": 2},
+      {"productId": "precision-pf30-gel", "quantity": 2},
+      {"productId": "clif-bloks", "quantity": 1}
+    ],
+    "aidStations": [
+      {"timeMinutes": 90, "refill": ["sis-beta-fuel-drink"]},
+      {"timeMinutes": 180, "refill": ["sis-beta-fuel-drink", "maurten-gel-100-caf"]}
+    ]
+  },
+  "athleteProfile": {
+    "schema_version": 1,
+    "gutToleranceGPerHr": 75,
+    "unitSystem": "metric",
+    "bodyWeightKg": 72
+  },
+  "isSeedFallback": false
+}

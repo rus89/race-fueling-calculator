@@ -296,6 +296,21 @@ With Flutter on `PATH`, this builds into a fresh temporary directory and prints
 the `http://127.0.0.1:<port>/` URL once it responds. Press Ctrl+C to stop the
 preview and remove its temporary build. Each run gets its own port.
 
+### Chrome smoke check
+
+Keep the preview running. In a second terminal, run this with the port printed
+by the preview:
+
+```bash
+node scripts/smoke-web.mjs http://127.0.0.1:12345/
+```
+
+Requires Node.js 22 or later and Chrome. Set `CHROME_EXECUTABLE` to the browser
+executable's path if Chrome is installed somewhere unusual. The check uses a
+temporary Chrome profile, loads the Andalucía Stage 3 fixture, and moves the
+target slider from 80 to 60 g/hr. It checks the displayed totals, timed actions,
+drink windows, pickups, uncaught browser errors, and failed preview requests.
+
 ## Storage
 
 Plans, profiles, and custom products are JSON files under
