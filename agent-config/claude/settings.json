@@ -1,0 +1,29 @@
+{
+  "plansDirectory": "./docs/superpowers/plans",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|Read|Edit|Write|MultiEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/agent-config/hooks/run.cjs\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Edit|Write|MultiEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/agent-config/hooks/run.cjs\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

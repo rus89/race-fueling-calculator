@@ -22,8 +22,13 @@ Thumbs.db
 # Coverage
 coverage/
 
-# Claude Code local config
-.claude/
+# Claude project entry points are shared. Keep session state and local approvals local.
+/.claude/*
+!/.claude/agents
+!/.claude/hooks
+!/.claude/plans
+!/.claude/settings.json
+!/.claude/skills
 
 # Git worktrees
 .worktrees/

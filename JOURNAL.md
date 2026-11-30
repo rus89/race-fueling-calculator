@@ -1377,4 +1377,10 @@ Friends/family beta lands on Cloudflare Pages via the auto-issued `*.pages.dev` 
 - **Dart package rename `race_fueling_app → bonk`** — out of scope for the beta plumbing; would touch ~50 import sites.
 - **GitHub Actions Direct Upload via Wrangler** — the Cloudflare Git integration is sufficient for beta cadence. Documented as the fallback if Flutter SDK install on the build image goes flaky.
 
+## 2026-11-30 — Shared agent configuration
 
+`AGENTS.md` is the source for Bonk’s project rules. It incorporates the applicable global development rules and the project’s ABOUTME convention. Claude’s relative symlinks reach the shared rules, hook commands, Dart workflow, reviewer, saved plans, and Context7 adapter. Local approvals stay in `.claude/settings.local.json`.
+
+The hooks use each client’s edit payload to check protected paths and format touched Dart files. Workspace analysis and tests in core, CLI, and app run before agent commits.
+
+Workspace analysis, 272 core tests, 279 CLI tests, and 13 hook cases passed. The activation script produced a fresh clone with ten valid symlinks. Flutter’s test runner was blocked by the session’s loopback socket restrictions.

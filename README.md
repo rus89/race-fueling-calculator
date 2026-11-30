@@ -242,9 +242,24 @@ race-fueling-calculator/
 │   ├── plans/v1.md                                  # v1.0 plan
 │   ├── plans/2026-04-30-v1.1-flutter-app.md         # current plan
 │   └── specs/                                       # design specs
+├── agent-config/             # Codex settings and shared agent tooling
 ├── JOURNAL.md                 # Phase log + Known Issues backlog
-└── CLAUDE.md                  # Project rules for AI assistants
+├── AGENTS.md                  # Canonical project instructions
+└── CLAUDE.md                  # Symlink to AGENTS.md
 ```
+
+## Agent configuration
+
+Edit [AGENTS.md](AGENTS.md) for project rules and [agent-config/](agent-config/) for tooling. Codex finds the project config in `.codex/` and the Dart workflow in `.agents/skills/`. Claude follows relative symlinks for its instructions, settings, hooks, skills, reviewer, plans, and project MCP config.
+
+| Shared behavior | Source |
+| --- | --- |
+| Tool hooks and Dart checks | [agent-config/hooks/](agent-config/hooks/) |
+| Dart red, green, refactor workflow | [agent-config/skills/tdd-dart/SKILL.md](agent-config/skills/tdd-dart/SKILL.md) |
+| Dart review checklist | [agent-config/dart-review.md](agent-config/dart-review.md) |
+| Plans and specs | [docs/superpowers/](docs/superpowers/) |
+
+The agent hooks use Node.js, Git, and the project’s Dart and Flutter SDKs. The project Context7 registration uses `npx`. Codex loads project config in a trusted checkout. If Codex requests hook review, inspect the project hooks in `/hooks` before enabling them. Claude’s existing local MCP registration takes precedence over a project registration with the same name. Local approvals belong in `.claude/settings.local.json`.
 
 ## Development
 
