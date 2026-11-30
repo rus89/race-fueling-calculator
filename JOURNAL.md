@@ -1473,3 +1473,11 @@ Fresh plans prefill 3 hours, 70 kg, and 60 g/hr for both target intake and train
 The empty Plan view offers Andalucía Stage 3 as a named example. Loading it from fresh defaults saves the example immediately. Customized setup requires confirmation, and edits made after the dialog opened are preserved. The example matches the independently loaded Chrome fixture.
 
 The first-run regressions failed against the old default as expected. Workspace and Flutter analysis, 269 core tests, 273 CLI tests, 327 Flutter tests, and the Dart quality review passed. The release build retained the existing Cupertino icon-font warning. The fixture-driven Chrome check passed at both 80 and 60 g/hr with no uncaught browser errors or failed preview requests.
+
+## 2026-11-30 — Copy race plan
+
+The Plan view offers **Copy race plan** when it shows a usable schedule. The clipboard text starts with the race name and gives each timed solid action, aid pickup, and sip window its own line. Active warnings include their severity, title, and detail. The copied text and screen use the same clock, portion, bottle, and pickup readouts. Flutter announces clipboard success or failure after the write returns.
+
+The tests failed on the absent action and empty formatter before implementation. Workspace and Flutter analysis were clean. All 269 core, 273 CLI, and 339 Flutter tests passed, including the 01:23 pickup, half portions, clipboard feedback, and the action at 320 px with 200% text. The Dart quality review passed.
+
+In a fresh local web release, Chrome copied the Andalucía Stage 3 plan with the actual button and pasted it into a plain-text field using the browser's Paste command. At 80 g/hr, the paste matched nine solid actions, five drink windows with their displayed amounts and rates, two pickups, and 12 warnings. After lowering the target to 60 g/hr, a second paste matched five solid actions, five drink windows, two pickups, and eight warnings. Both pastes included the SiS and Maurten gel pickup at Aid 2. Chrome reported no uncaught errors or failed preview requests. The release build reported the existing Cupertino icon-font warning.

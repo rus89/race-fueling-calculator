@@ -4,6 +4,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/plan_storage.dart';
@@ -14,6 +15,8 @@ import '../providers/planner_notifier.dart';
 import '../providers/product_library_provider.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../util/plan_readout.dart';
+import '../util/race_plan_text.dart';
 import '../widgets/carb_curve_chart.dart';
 import '../widgets/drink_strip.dart';
 import '../widgets/stat_card.dart';
@@ -110,6 +113,21 @@ class _Body extends StatelessWidget {
     required this.onLoadExample,
   });
 
+  Future<void> _copyRacePlan(BuildContext context, FuelingPlan plan) async {
+    final text = formatRacePlanText(plan, products);
+    String message;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      message = 'Race plan copied';
+    } on Exception {
+      message = 'Could not copy race plan. Try again.';
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = this.plan;
@@ -122,6 +140,9 @@ class _Body extends StatelessWidget {
         projectAidStops(
           config,
         ).any((stop) => stop.refill.any(drinkIds.contains));
+    final hasSchedule =
+        plan != null &&
+        (plan.events.isNotEmpty || plan.drinks.isNotEmpty || hasDrinkPickup);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 80),
@@ -133,7 +154,7 @@ class _Body extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              config.name.isEmpty ? 'Untitled race' : config.name,
+              formatRaceName(config.name),
               style: BonkType.sans(
                 size: 32,
                 w: FontWeight.w600,
@@ -142,12 +163,16 @@ class _Body extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (hasSchedule)
+            TextButton.icon(
+              onPressed: () => _copyRacePlan(context, plan),
+              icon: const Icon(Icons.copy_outlined),
+              label: const Text('Copy race plan'),
+            ),
           const SizedBox(height: 22),
           if (plan == null)
             _EmptyState(onLoadExample: onLoadExample)
-          else if (plan.events.isEmpty &&
-              plan.drinks.isEmpty &&
-              !hasDrinkPickup)
+          else if (!hasSchedule)
             const _EmptyState()
           else ...[
             _StatsGrid(plan: plan, target: config.targetCarbsGPerHr),
@@ -368,17 +393,12 @@ class _Timeline extends StatelessWidget {
     final rows = SplayTreeMap<Duration, List<TimelineRow>>();
     void add(TimelineRow row) => rows.putIfAbsent(row.time, () => []).add(row);
 
-    final names = {
-      for (final product in products) product.id: product.name,
-      for (final drink in plan.drinks) drink.productId: drink.productName,
-      for (final event in plan.events) event.productId: event.productName,
-    };
-    for (final stop in projectAidStops(plan.raceConfig)) {
+    for (final stop in planAidStops(plan, products)) {
       add(
         TimelineRow.aidStation(
           stop.time,
-          stop.refill.length,
-          refillNames: [for (final id in stop.refill) names[id] ?? id],
+          stop.refillNames.length,
+          refillNames: stop.refillNames,
         ),
       );
     }

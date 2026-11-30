@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../domain/domain.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../util/plan_readout.dart';
 
 class DrinkStrip extends StatelessWidget {
   final FuelingPlan plan;
@@ -90,11 +91,9 @@ class _BottleWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final window =
-        '${formatElapsedClock(bottle.startTime)}–${formatElapsedClock(bottle.endTime)}';
+    final window = formatBottleWindow(bottle);
     final rate = formatDrinkSipRate(drink, bottle);
-    final amount =
-        '${formatCarbRate(bottle.portion)} serving · ${formatCarbRate(bottle.carbs)} g carbs';
+    final amount = formatBottleAmount(bottle);
     return Semantics(
       container: true,
       label: '${drink.productName}. Bottle $number. $window. $rate. $amount',

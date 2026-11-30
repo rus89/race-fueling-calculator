@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../domain/domain.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../util/plan_readout.dart';
 
 class TimelineRow extends StatelessWidget {
   final Duration time;
@@ -21,11 +22,8 @@ class TimelineRow extends StatelessWidget {
 
   factory TimelineRow.fuel(FuelEvent event) => TimelineRow._(
     time: event.time,
-    instruction: 'Take ${_portion(event.portion)} × ${event.productName}',
-    detail: [
-      '${_amount(event.carbs)} g carbs',
-      if (event.caffeineMg > 0) '${_amount(event.caffeineMg)} mg caffeine',
-    ].join(' · '),
+    instruction: formatSolidInstruction(event),
+    detail: formatSolidDetails(event),
     icon: Icons.bolt_outlined,
   );
 
@@ -43,12 +41,6 @@ class TimelineRow extends StatelessWidget {
     },
     icon: Icons.flag_outlined,
   );
-
-  static String _amount(double value) =>
-      value.toStringAsFixed(value.truncateToDouble() == value ? 0 : 1);
-
-  static String _portion(double portion) =>
-      portion == 0.5 ? '½' : _amount(portion);
 
   @override
   Widget build(BuildContext context) {

@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:race_fueling_app/data/plan_storage.dart';
@@ -51,6 +52,258 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
+
+  group('Copy race plan', () {
+    final copyAction = find.text('Copy race plan');
+
+    void stubClipboard(Future<Object?> Function(MethodCall) handler) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, handler);
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+    }
+
+    testWidgets('copies the displayed schedule before announcing success', (
+      tester,
+    ) async {
+      await sizeCanvas(tester);
+      final clipboardGate = Completer<void>();
+      addTearDown(() {
+        if (!clipboardGate.isCompleted) clipboardGate.complete();
+      });
+      String? copied;
+      stubClipboard((call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+          await clipboardGate.future;
+        }
+        return null;
+      });
+      await tester.pumpWidget(
+        wrap(FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example()),
+      );
+      await tester.pumpAndSettle();
+      expect(copyAction, findsOneWidget);
+      expect(
+        tester
+            .getSemantics(copyAction)
+            .getSemanticsData()
+            .flagsCollection
+            .isButton,
+        isTrue,
+      );
+      await tester.tap(copyAction);
+      await tester.pump();
+      expect(copied, contains('Andalucía Bike Race — Stage 3'));
+      expect(copied, contains('00:30'));
+      expect(copied, contains('Take ½ × Precision Fuel PF 30 Gel'));
+      expect(copied, contains('00:00–01:00'));
+      expect(copied, contains('325 mL/hr (52 g carbs/hr)'));
+      expect(copied, contains('0.65 serving'));
+      expect(copied, contains('52 g carbs'));
+      expect(copied, contains('01:30'));
+      expect(copied, contains('SiS Beta Fuel Drink'));
+      expect(find.text('Race plan copied'), findsNothing);
+      clipboardGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Race plan copied'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.text('Race plan copied'))
+            .getSemanticsData()
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('announces a failed clipboard write without success', (
+      tester,
+    ) async {
+      await sizeCanvas(tester);
+      stubClipboard((call) async {
+        if (call.method == 'Clipboard.setData') {
+          throw PlatformException(code: 'clipboard-denied');
+        }
+        return null;
+      });
+      await tester.pumpWidget(
+        wrap(FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(copyAction);
+      await tester.pumpAndSettle();
+      final failure = find.text('Could not copy race plan. Try again.');
+      expect(failure, findsOneWidget);
+      expect(find.text('Race plan copied'), findsNothing);
+      expect(
+        tester
+            .getSemantics(failure)
+            .getSemanticsData()
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('is absent while loading and for an empty kit', (tester) async {
+      await sizeCanvas(tester);
+      final gate = Completer<void>();
+      final fake = FakePlanStorage()..loadGate = gate;
+      await tester.pumpWidget(wrap(fake));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(copyAction, findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('No plan yet.'), findsOneWidget);
+      expect(copyAction, findsNothing);
+    });
+
+    testWidgets('is absent when the generated schedule is empty', (
+      tester,
+    ) async {
+      await sizeCanvas(tester);
+      final example = PlannerState.andaluciaStage3Example();
+      await tester.pumpWidget(
+        wrap(
+          FakePlanStorage()
+            ..loaded = example.copyWith(
+              raceConfig: example.raceConfig.copyWith(duration: Duration.zero),
+            ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No plan yet.'), findsOneWidget);
+      expect(copyAction, findsNothing);
+    });
+
+    testWidgets('is absent on a load error', (tester) async {
+      await sizeCanvas(tester);
+      final messages = await captureDebugOutput(() async {
+        await tester.pumpWidget(
+          wrap(
+            FakePlanStorage()
+              ..loadError = const PlanStorageException('corrupt blob'),
+          ),
+        );
+        await tester.pumpAndSettle();
+      });
+      expect(messages.join('\n'), contains('PlanCanvas error:'));
+      expect(copyAction, findsNothing);
+    });
+
+    testWidgets('copies a drink-only schedule', (tester) async {
+      await sizeCanvas(tester);
+      String? copied;
+      stubClipboard((call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      final seed = PlannerState.seed();
+      await tester.pumpWidget(
+        wrap(
+          FakePlanStorage()
+            ..loaded = seed.copyWith(
+              raceConfig: seed.raceConfig.copyWith(
+                duration: const Duration(hours: 1),
+                selectedProducts: const [
+                  ProductSelection(
+                    productId: 'sis-beta-fuel-drink',
+                    quantity: 1,
+                  ),
+                ],
+                aidStations: const [],
+              ),
+            ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Take '), findsNothing);
+      expect(copyAction, findsOneWidget);
+      await tester.tap(copyAction);
+      await tester.pumpAndSettle();
+      expect(copied, contains('Untitled race'));
+      expect(copied, contains('00:00–01:00'));
+      expect(copied, contains('SiS Beta Fuel Drink'));
+      expect(copied, isNot(contains('Take ')));
+      expect(find.text('Race plan copied'), findsOneWidget);
+    });
+
+    testWidgets('copies a scheduled pickup without any bottle window', (
+      tester,
+    ) async {
+      await sizeCanvas(tester);
+      String? copied;
+      stubClipboard((call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      final seed = PlannerState.seed();
+      await tester.pumpWidget(
+        wrap(
+          FakePlanStorage()
+            ..loaded = seed.copyWith(
+              raceConfig: seed.raceConfig.copyWith(
+                duration: const Duration(hours: 1),
+                targetCarbsGPerHr: 30,
+                selectedProducts: const [],
+                aidStations: const [
+                  AidStation(timeMinutes: 60, refill: ['sis-beta-fuel-drink']),
+                ],
+              ),
+            ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('mL/hr'), findsNothing);
+      expect(copyAction, findsOneWidget);
+      await tester.tap(copyAction);
+      await tester.pumpAndSettle();
+      expect(copied, contains('01:00'));
+      expect(copied, contains('SiS Beta Fuel Drink'));
+      expect(copied, contains('01:00 · Aid 1 · Collect SiS Beta Fuel Drink'));
+      expect(find.text('Race plan copied'), findsOneWidget);
+    });
+
+    testWidgets('remains reachable at 320px with 200% text', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      stubClipboard((call) async => null);
+      final fake = FakePlanStorage()
+        ..loaded = PlannerState.andaluciaStage3Example();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [planStorageProvider.overrideWithValue(fake)],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const Scaffold(body: PlanCanvas()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(copyAction, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(copyAction);
+      await tester.tap(copyAction);
+      await tester.pumpAndSettle();
+      expect(find.text('Race plan copied'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   testWidgets('renders 6 stat cards and race title', (tester) async {
     await sizeCanvas(tester);
