@@ -3,6 +3,7 @@
 build/
 .packages
 pubspec.lock
+!/pubspec.lock
 
 # Flutter
 .flutter-plugins-dependencies

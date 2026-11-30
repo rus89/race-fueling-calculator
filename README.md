@@ -263,18 +263,21 @@ The agent hooks use Node.js, Git, and the project’s Dart and Flutter SDKs. The
 
 ## Development
 
+Run the four checks required by the agent's pre-commit hook from the repository
+root. GitHub Actions runs the same command on branch pushes with Flutter 3.41.3.
+
 ```bash
-# Install dependencies (workspace-aware; use flutter pub get when packages/app exists)
-flutter pub get
+flutter pub get --enforce-lockfile
+bash scripts/verify.sh
+```
 
-# Static analysis (must be clean)
-dart analyze                                # workspace-wide
-cd packages/app && flutter analyze          # Flutter-specific (separate analyzer)
+CI also runs `bash scripts/verify.sh --check-generated` in its clean checkout.
+Use this mode in a disposable checkout to regenerate the core JSON serializers
+and report modified, removed, or new files. It replaces generated files in place.
 
-# Run all tests
-cd packages/core && dart test               # 272 tests
-cd packages/cli  && dart test               # 279 tests
-cd packages/app  && flutter test            # 326 tests
+```bash
+# Flutter-specific analyzer
+cd packages/app && flutter analyze
 
 # Single test file
 dart test test/engine/timeline_builder_test.dart
