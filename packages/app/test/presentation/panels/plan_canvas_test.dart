@@ -23,6 +23,11 @@ void main() {
     child: const MaterialApp(home: Scaffold(body: PlanCanvas())),
   );
 
+  final statGridWrap = find.ancestor(
+    of: find.text('Avg carbs / hr'),
+    matching: find.byType(Wrap),
+  );
+
   Future<void> sizeCanvas(WidgetTester tester) async {
     // Wide enough that the 6-column stat grid lays out at the canvas's
     // production widths; tall enough that the timeline + grid don't
@@ -257,9 +262,8 @@ void main() {
       // F1c-WRAP-SHAPE: the 2-up Wrap composes exactly one Wrap with six
       // SizedBox children sized to (innerWidth - space4) / 2. Pin the
       // shape so a regression to GridView or three-column Row shows here.
-      final wrapFinder = find.byType(Wrap);
-      expect(wrapFinder, findsOneWidget);
-      final wrapWidget = tester.widget<Wrap>(wrapFinder);
+      expect(statGridWrap, findsOneWidget);
+      final wrapWidget = tester.widget<Wrap>(statGridWrap);
       final sizedBoxes = wrapWidget.children.whereType<SizedBox>().toList();
       expect(sizedBoxes.length, 6);
       // Each SizedBox width = (innerWidth - 16) / 2 and all are equal.
@@ -286,7 +290,7 @@ void main() {
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     expect(find.byType(IntrinsicHeight), findsOneWidget);
-    expect(find.byType(Wrap), findsNothing);
+    expect(statGridWrap, findsNothing);
   });
 
   testWidgets('stat grid uses Wrap layout at 879px inner width', (
@@ -299,7 +303,7 @@ void main() {
     final fake = FakePlanStorage();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
-    expect(find.byType(Wrap), findsOneWidget);
+    expect(statGridWrap, findsOneWidget);
     expect(find.byType(IntrinsicHeight), findsNothing);
   });
 
@@ -336,6 +340,7 @@ void main() {
     // The stat grid is replaced, not stacked above — labels must not appear.
     expect(find.text('Avg carbs / hr'), findsNothing);
     expect(find.text('Total carbs'), findsNothing);
+    expect(find.text('Rolling carbs / hr'), findsNothing);
     // Race-name header at the top of _Body stays visible.
     expect(find.text('Andalucía Bike Race — Stage 3'), findsOneWidget);
   });

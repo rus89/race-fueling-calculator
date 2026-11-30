@@ -12,6 +12,7 @@ import '../providers/plan_provider.dart';
 import '../providers/planner_notifier.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
+import '../widgets/carb_curve_chart.dart';
 import '../widgets/stat_card.dart';
 import '../widgets/timeline_row.dart';
 
@@ -37,7 +38,7 @@ class PlanCanvas extends ConsumerWidget {
         ),
       ),
       error: (e, st) => _ErrorFallback(error: e),
-      data: (_) => asyncPlan.when(
+      data: (state) => asyncPlan.when(
         loading: () => Center(
           child: Semantics(
             liveRegion: true,
@@ -46,7 +47,10 @@ class PlanCanvas extends ConsumerWidget {
           ),
         ),
         error: (e, st) => _ErrorFallback(error: e),
-        data: (plan) => _Body(plan: plan),
+        data: (plan) => _Body(
+          plan: plan,
+          gutWarningThreshold: state.athleteProfile.gutWarningThresholdGPerHr,
+        ),
       ),
     );
   }
@@ -54,7 +58,8 @@ class PlanCanvas extends ConsumerWidget {
 
 class _Body extends StatelessWidget {
   final FuelingPlan plan;
-  const _Body({required this.plan});
+  final double gutWarningThreshold;
+  const _Body({required this.plan, required this.gutWarningThreshold});
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +91,14 @@ class _Body extends StatelessWidget {
           else ...[
             _StatsGrid(plan: plan, target: config.targetCarbsGPerHr),
             const SizedBox(height: 28),
+            if (plan.carbCurve.isNotEmpty) ...[
+              CarbCurveChart(
+                samples: plan.carbCurve,
+                target: config.targetCarbsGPerHr,
+                warningThreshold: gutWarningThreshold,
+              ),
+              const SizedBox(height: 28),
+            ],
             _Timeline(plan: plan),
           ],
         ],

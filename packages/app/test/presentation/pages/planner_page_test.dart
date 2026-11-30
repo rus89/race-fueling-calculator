@@ -7,6 +7,7 @@ import 'package:race_fueling_app/presentation/pages/planner_page.dart';
 import 'package:race_fueling_app/presentation/panels/diagnostics_rail.dart';
 import 'package:race_fueling_app/presentation/panels/setup_rail.dart';
 import 'package:race_fueling_app/presentation/providers/plan_storage_provider.dart';
+import 'package:race_fueling_app/presentation/providers/planner_notifier.dart';
 import 'package:race_fueling_app/presentation/widgets/recovery_banner.dart';
 
 import '../../test_helpers/fake_plan_storage.dart';
@@ -14,6 +15,50 @@ import '../../test_helpers/google_fonts_setup.dart';
 
 void main() {
   setUpAll(setUpGoogleFontsForTests);
+
+  testWidgets('Andalucía chart and gut warning agree at 80 and 60 g/hr', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [planStorageProvider.overrideWithValue(FakePlanStorage())],
+        child: const MaterialApp(home: PlannerPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final chart = find.bySemanticsLabel(RegExp(r'^Rolling carbs per hour\.'));
+    expect(chart, findsOneWidget);
+    expect(find.text('Target 80 ± 5 g/hr'), findsOneWidget);
+    expect(find.text('Peak 102 g/hr at 03:15'), findsOneWidget);
+    expect(find.text('Warning threshold 86.25 g/hr'), findsOneWidget);
+    expect(find.text('Exceeding gut tolerance'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DiagnosticsRail),
+        matching: find.textContaining('Peak 102 g/hr at 03:15'),
+      ),
+      findsOneWidget,
+    );
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlannerPage)),
+    );
+    container
+        .read(plannerNotifierProvider.notifier)
+        .updateRaceConfig((config) => config.copyWith(targetCarbsGPerHr: 60));
+    await tester.pumpAndSettle();
+
+    expect(chart, findsOneWidget);
+    expect(find.text('Target 60 ± 5 g/hr'), findsOneWidget);
+    expect(find.text('Peak 71 g/hr at 00:45'), findsOneWidget);
+    expect(find.text('Warning threshold 86.25 g/hr'), findsOneWidget);
+    expect(find.text('Exceeding gut tolerance'), findsNothing);
+    semantics.dispose();
+  });
 
   testWidgets('renders Topbar + setup rail + canvas + diagnostics at 1600w', (
     tester,

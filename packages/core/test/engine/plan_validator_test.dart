@@ -61,6 +61,33 @@ void main() {
       );
     });
 
+    test('gut tolerance uses the elapsed rate before the first hour', () {
+      final warnings = validatePlan(
+        [_entry(minutes: 15, glucose: 12, fructose: 8)],
+        profile,
+        const Duration(minutes: 45),
+      );
+
+      final warning = warnings.singleWhere(
+        (w) => w.message.contains('gut tolerance'),
+      );
+      expect(warning.severity, Severity.critical);
+      expect(warning.message, contains('Peak 80 g/hr at 00:15'));
+    });
+
+    test('gut tolerance allows a rate exactly 15% above training', () {
+      final warnings = validatePlan(
+        [_entry(minutes: 60, glucose: 72, fructose: 43)],
+        profile.copyWith(gutToleranceGPerHr: 100),
+        const Duration(hours: 1),
+      );
+
+      expect(
+        warnings.where((w) => w.message.contains('gut tolerance')),
+        isEmpty,
+      );
+    });
+
     test('critical: single-source >60g/hr', () {
       final entries = [
         _entry(minutes: 20, glucose: 25, fructose: 0),

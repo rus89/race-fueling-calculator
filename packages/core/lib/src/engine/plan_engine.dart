@@ -6,6 +6,7 @@ import '../models/race_config.dart';
 import '../models/fueling_plan.dart';
 import '../models/warning.dart';
 import 'timeline_builder.dart';
+import 'carb_curve.dart';
 import 'carb_distributor.dart';
 import 'product_allocator.dart';
 import 'plan_validator.dart';
@@ -68,11 +69,13 @@ FuelingPlan generatePlan(
       )
       .toList();
 
-  // Step 6: Validate assembled entries
+  // Step 6: Sample rolling intake and validate against the same curve.
+  final carbCurve = buildCarbCurve(adjustedEntries, config.duration);
   final validationWarnings = validatePlan(
     adjustedEntries,
     profile,
     config.duration,
+    carbCurve: carbCurve,
   );
   final aidStationWarnings = validateAidStationDefinitions(config);
 
@@ -149,6 +152,7 @@ FuelingPlan generatePlan(
     entries: adjustedEntries,
     events: allocation.events,
     drinks: allocation.drinks,
+    carbCurve: carbCurve,
     summary: summary,
     warnings: allWarnings,
   );

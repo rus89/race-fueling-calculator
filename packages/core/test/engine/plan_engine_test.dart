@@ -87,6 +87,8 @@ void main() {
         ],
       );
       expect(plan.summary.totalCarbs, 357);
+      expect(plan.carbCurve, hasLength(55));
+      expect(plan.carbCurve[1].rollingGPerHr, closeTo(52, 1e-9));
       expect(FuelingPlan.fromJson(plan.toJson()), plan);
     });
 

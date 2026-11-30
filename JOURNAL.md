@@ -1392,3 +1392,11 @@ The Andalucía Bike Race Stage 3 example covers 90 km in 4 hours 30 minutes. Flu
 `FuelingPlan.events` and `FuelingPlan.drinks` expose the allocator's timed actions. The existing slot entries support the CLI and validator during the rollout. Drink rows show the fraction of one mixed serving the allocator credited. A refill can supply the first sip window that starts at or after pickup.
 
 Workspace analysis was clean. All 274 core, 279 CLI, and 312 Flutter tests passed. `flutter build web --release --no-pub --no-web-resources-cdn` produced `packages/app/build/web`. A fresh Chrome profile loaded the build and rendered the timed actions in order with no missing local assets or browser exceptions. Flutter reported a Cupertino icon-font warning during the build.
+
+## 2026-11-30 — Release A rolling carbs and gut-tolerance checks
+
+The plan samples rolling intake every five minutes, at intake slot ends, and at the finish. It counts solids at the scheduled time and spreads each slot’s actual sip credit across the slot. The first hour uses the elapsed time to calculate the hourly rate. The chart and gut-tolerance check use the same curve and report the same peak. The chart shows a ±5 g/hr target band and the critical warning threshold of 15% above trained tolerance.
+
+With the Andalucía Stage 3 kit and a trained tolerance of 75 g/hr, the warning threshold is 86.25 g/hr. At an 80 g/hr target, the plan averages 79.3 g/hr and peaks at 102 g/hr at 03:15, triggering the gut warning. At 60 g/hr, it averages 61 g/hr and peaks at 71 g/hr at 00:45, clearing that warning.
+
+Workspace analysis was clean. All 279 core, 279 CLI, and 313 Flutter tests passed. The release web build refreshed the existing loopback preview at `http://127.0.0.1:8765/`. An isolated Chrome session verified the chart and matching Checks card at 80 g/hr, then lowered the target through the slider and confirmed the chart update and cleared gut warning at 60 g/hr. The browser reported no exceptions or failed preview assets. The build still reports the Cupertino icon-font warning.

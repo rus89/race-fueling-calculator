@@ -1,18 +1,26 @@
 // ABOUTME: Validates a generated fueling plan and aid-station definitions
 // ABOUTME: against the race config; produces critical and advisory warnings.
+import '../formatting/fueling_readout.dart';
+import '../models/carb_sample.dart';
 import '../models/fueling_plan.dart';
 import '../models/athlete_profile.dart';
 import '../models/race_config.dart';
 import '../models/warning.dart';
+import 'carb_curve.dart';
 
 List<Warning> validatePlan(
   List<PlanEntry> entries,
   AthleteProfile profile,
-  Duration raceDuration,
-) {
+  Duration raceDuration, {
+  List<CarbSample>? carbCurve,
+}) {
   final warnings = <Warning>[];
 
-  warnings.addAll(_checkGutTolerance(entries, profile, raceDuration));
+  final gutWarning = _checkGutTolerance(
+    carbCurve ?? buildCarbCurve(entries, raceDuration),
+    profile,
+  );
+  if (gutWarning != null) warnings.add(gutWarning);
   warnings.addAll(_checkSingleSource(entries, raceDuration));
   warnings.addAll(_checkCaffeine(entries, profile));
   warnings.addAll(_checkGaps(entries));
@@ -103,39 +111,22 @@ List<Warning> validateAidStationDefinitions(RaceConfig config) {
   return out;
 }
 
-List<Warning> _checkGutTolerance(
-  List<PlanEntry> entries,
+Warning? _checkGutTolerance(
+  List<CarbSample> carbCurve,
   AthleteProfile profile,
-  Duration raceDuration,
 ) {
-  final warnings = <Warning>[];
-  final totalMin = raceDuration.inMinutes;
-  final tolerance = profile.gutToleranceGPerHr;
+  final peak = CarbSample.peakOf(carbCurve);
+  final threshold = profile.gutWarningThresholdGPerHr;
+  if (peak == null || peak.rollingGPerHr <= threshold) return null;
 
-  // Check each 60-min rolling window
-  for (var startMin = 0; startMin < totalMin; startMin += 20) {
-    final endMin = startMin + 60;
-    final hourCarbs = entries
-        .where(
-          (e) =>
-              e.timeMark.inMinutes > startMin && e.timeMark.inMinutes <= endMin,
-        )
-        .fold(0.0, (sum, e) => sum + e.carbsTotal);
-
-    if (hourCarbs > tolerance * 1.15) {
-      warnings.add(
-        Warning(
-          severity: Severity.critical,
-          message:
-              'Exceeding gut tolerance: ${hourCarbs.toStringAsFixed(0)}g/hr '
-              'at $startMin-${endMin}min (trained: ${tolerance.toStringAsFixed(0)}g/hr)',
-        ),
-      );
-      break; // One warning is enough
-    }
-  }
-
-  return warnings;
+  return Warning(
+    severity: Severity.critical,
+    message:
+        'Exceeding gut tolerance — Peak ${formatCarbRate(peak.rollingGPerHr)} g/hr '
+        'at ${formatElapsedClock(peak.time)} exceeds the '
+        '${formatCarbRate(threshold)} g/hr warning threshold '
+        '(trained at ${formatCarbRate(profile.gutToleranceGPerHr)} g/hr).',
+  );
 }
 
 List<Warning> _checkSingleSource(

@@ -34,6 +34,9 @@ class AthleteProfile extends Equatable {
          'bodyWeightKg must be positive when provided',
        );
 
+  /// Rolling intake above this rate triggers the critical gut warning.
+  double get gutWarningThresholdGPerHr => gutToleranceGPerHr * 115 / 100;
+
   factory AthleteProfile.fromJson(Map<String, dynamic> json) {
     final gut = (json['gutToleranceGPerHr'] as num?)?.toDouble();
     // NaN bypasses `<= 0` because every comparison with NaN is false; the

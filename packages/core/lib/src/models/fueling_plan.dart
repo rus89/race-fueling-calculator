@@ -2,6 +2,7 @@
 // ABOUTME: Carries slot entries for consumers that still render or validate them.
 import 'package:equatable/equatable.dart';
 import 'package:json_annotation/json_annotation.dart';
+import 'carb_sample.dart';
 import 'drink_plan.dart';
 import 'duration_converter.dart';
 import 'fuel_event.dart';
@@ -190,6 +191,7 @@ class FuelingPlan extends Equatable {
   final List<PlanEntry> entries;
   final List<FuelEvent> events;
   final List<DrinkPlan> drinks;
+  final List<CarbSample> carbCurve;
   final PlanSummary summary;
   final List<Warning> warnings;
 
@@ -198,6 +200,7 @@ class FuelingPlan extends Equatable {
     required this.entries,
     this.events = const [],
     this.drinks = const [],
+    this.carbCurve = const [],
     required this.summary,
     this.warnings = const [],
   });
@@ -213,6 +216,7 @@ class FuelingPlan extends Equatable {
     entries,
     events,
     drinks,
+    carbCurve,
     summary,
     warnings,
   ];

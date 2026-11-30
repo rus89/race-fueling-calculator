@@ -359,13 +359,15 @@ void main() {
       );
       final json = plan.toJson()
         ..remove('events')
-        ..remove('drinks');
+        ..remove('drinks')
+        ..remove('carbCurve');
       final restored = FuelingPlan.fromJson(json);
       expect(restored.raceConfig.name, 'Test Race');
       expect(restored.entries.length, 1);
       expect(restored.warnings.length, 1);
       expect(restored.events, isEmpty);
       expect(restored.drinks, isEmpty);
+      expect(restored.carbCurve, isEmpty);
     });
   });
 }
