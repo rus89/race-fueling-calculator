@@ -1,6 +1,5 @@
 // ABOUTME: Widget tests for the SetupRail — race section input wiring.
-// ABOUTME: Asserts user input flows through PlannerNotifier including
-// ABOUTME: metric/imperial unit conversion and sentinel-aware distance clear.
+// ABOUTME: Covers PlannerNotifier input edits, unit conversion, and distance clearing.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -53,9 +52,17 @@ Future<ProviderContainer> _pump(
 void main() {
   setUpAll(setUpGoogleFontsForTests);
 
-  testWidgets('renders the race name field with seed value', (tester) async {
+  testWidgets('renders an empty race name field for a fresh plan', (
+    tester,
+  ) async {
     await _pump(tester);
-    expect(find.text('Andalucía Bike Race — Stage 3'), findsOneWidget);
+    final field = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('setup.race_name')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(field.controller!.text, isEmpty);
   });
 
   testWidgets('typing in race name updates state', (tester) async {
@@ -138,6 +145,7 @@ void main() {
       c.read(plannerNotifierProvider).requireValue.athleteProfile.bodyWeightKg,
       closeTo(72.0, 0.05),
     );
+    await _drainSaveDebounce(tester);
   });
 
   testWidgets('imperial distance input stores converted km value', (
@@ -320,7 +328,12 @@ void main() {
   ) async {
     // Sentinel-aware copyWith: passing distanceKm: null clears the field, so
     // an empty input frees the user from a previously-set value.
-    final c = await _pump(tester);
+    final seed = PlannerState.seed();
+    final storage = FakePlanStorage()
+      ..loaded = seed.copyWith(
+        raceConfig: seed.raceConfig.copyWith(distanceKm: 90.0),
+      );
+    final c = await _pump(tester, storage: storage);
     final originalDist = c
         .read(plannerNotifierProvider)
         .requireValue
@@ -390,7 +403,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    expect(find.textContaining('Target intake — 80 g/hr'), findsOneWidget);
+    expect(find.textContaining('Target intake — 60 g/hr'), findsOneWidget);
   });
 
   testWidgets('distribution segmented control renders three options', (
@@ -411,7 +424,7 @@ void main() {
     await tester.pump();
     expect(
       c.read(plannerNotifierProvider).requireValue.raceConfig.targetCarbsGPerHr,
-      greaterThan(80.0),
+      greaterThan(60.0),
     );
     await _drainSaveDebounce(tester);
   });
@@ -429,7 +442,7 @@ void main() {
           .requireValue
           .athleteProfile
           .gutToleranceGPerHr,
-      greaterThan(75.0),
+      greaterThan(60.0),
     );
     await _drainSaveDebounce(tester);
   });
@@ -467,7 +480,7 @@ void main() {
         .selectedProducts
         .firstWhere((s) => s.productId == 'maurten-160')
         .quantity;
-    expect(updatedCount, 5);
+    expect(updatedCount, 1);
     await _drainSaveDebounce(tester);
   });
 
@@ -492,8 +505,8 @@ void main() {
         .raceConfig
         .aidStations;
     expect(stations.length, originalCount + 1);
-    // Seed duration is 4h30m = 270 min, so half is 135.
-    expect(stations.last.timeMinutes, 135);
+    // Fresh duration is 3 hours = 180 minutes, so half is 90.
+    expect(stations.last.timeMinutes, 90);
     await _drainSaveDebounce(tester);
   });
 

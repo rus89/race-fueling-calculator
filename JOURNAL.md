@@ -1465,3 +1465,11 @@ The [task-branch Actions run](https://github.com/rus89/race-fueling-calculator/a
 The full draft reported clean workspace analysis, 269 core tests, 273 CLI tests, 315 Flutter tests, a successful web build, and a successful Chrome check. Chrome verified both Andalucía targets without uncaught browser errors or failed preview requests. The command exited 0.
 
 Ctrl+C during a real Flutter suite preserved exit 130. The draft kept the completed analyzer, core, and CLI results, reported Flutter as interrupted without a count, and marked the build and Chrome check as skipped. Seven tooling regression cases and the Dart quality review passed.
+
+## 2026-11-30 — Release A empty kit
+
+Fresh plans prefill 3 hours, 70 kg, and 60 g/hr for both target intake and trained tolerance. Plan and Setup direct users to Inventory, and adding the first product generates a schedule. Checks waits for configured fuel. Saved kits, including older Andalucía plans with the seed marker and plans supplied by aid-station refills, retain their existing data and generation path.
+
+The empty Plan view offers Andalucía Stage 3 as a named example. Loading it from fresh defaults saves the example immediately. Customized setup requires confirmation, and edits made after the dialog opened are preserved. The example matches the independently loaded Chrome fixture.
+
+The first-run regressions failed against the old default as expected. Workspace and Flutter analysis, 269 core tests, 273 CLI tests, 327 Flutter tests, and the Dart quality review passed. The release build retained the existing Cupertino icon-font warning. The fixture-driven Chrome check passed at both 80 and 60 g/hr with no uncaught browser errors or failed preview requests.

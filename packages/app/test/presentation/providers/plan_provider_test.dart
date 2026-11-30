@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:race_fueling_app/domain/domain.dart';
+import 'package:race_fueling_app/domain/planner_state.dart';
 import 'package:race_fueling_app/presentation/providers/plan_provider.dart';
 import 'package:race_fueling_app/presentation/providers/plan_storage_provider.dart';
 import 'package:race_fueling_app/presentation/providers/planner_notifier.dart';
@@ -13,6 +15,9 @@ import '../../test_helpers/fake_plan_storage.dart';
 
 ProviderContainer _makeContainer(FakePlanStorage fake) =>
     ProviderContainer(overrides: [planStorageProvider.overrideWithValue(fake)]);
+
+FakePlanStorage _exampleStorage() =>
+    FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example();
 
 void main() {
   test('planProvider is AsyncLoading while planner state is still loading', () {
@@ -25,16 +30,52 @@ void main() {
     expect(async.hasError, isFalse);
   });
 
-  test('planProvider returns AsyncData(plan) once seed loads', () async {
-    final fake = FakePlanStorage();
-    final c = _makeContainer(fake);
+  test('an empty kit resolves without a generated plan', () async {
+    final c = _makeContainer(FakePlanStorage());
+    addTearDown(c.dispose);
+    await c.read(plannerNotifierProvider.future);
+
+    final plan = c.read(planProvider);
+    expect(plan.hasValue, isTrue);
+    expect(plan.value, isNull);
+    expect(c.read(warningsProvider), isEmpty);
+  });
+
+  test(
+    'a saved kit can get its first fuel from an aid-station refill',
+    () async {
+      final seed = PlannerState.seed();
+      final c = _makeContainer(
+        FakePlanStorage()
+          ..loaded = seed.copyWith(
+            isSeedFallback: false,
+            raceConfig: seed.raceConfig.copyWith(
+              selectedProducts: const [],
+              aidStations: const [
+                AidStation(timeMinutes: 45, refill: ['sis-beta-fuel-drink']),
+              ],
+            ),
+          ),
+      );
+      addTearDown(c.dispose);
+      await c.read(plannerNotifierProvider.future);
+
+      expect(
+        c.read(planProvider).value?.drinks.map((drink) => drink.productId),
+        contains('sis-beta-fuel-drink'),
+      );
+    },
+  );
+
+  test('planProvider returns AsyncData(plan) once the example loads', () async {
+    final c = _makeContainer(_exampleStorage());
     addTearDown(c.dispose);
     await c.read(plannerNotifierProvider.future);
     final async = c.read(planProvider);
     expect(async.hasValue, isTrue);
-    expect(async.requireValue.events, isNotEmpty);
-    expect(async.requireValue.drinks, isNotEmpty);
-    expect(async.requireValue.carbCurve, isNotEmpty);
+    expect(async.requireValue?.events, isNotEmpty);
+    expect(async.requireValue?.drinks, isNotEmpty);
+    expect(async.requireValue?.carbCurve, isNotEmpty);
   });
 
   test('planProvider preserves AsyncError when storage load throws', () async {
@@ -72,38 +113,35 @@ void main() {
   });
 
   test('warningsProvider returns plan.warnings for AsyncData', () async {
-    final fake = FakePlanStorage();
-    final c = _makeContainer(fake);
+    final c = _makeContainer(_exampleStorage());
     addTearDown(c.dispose);
     await c.read(plannerNotifierProvider.future);
     final warnings = c.read(warningsProvider);
     final plan = c.read(planProvider).requireValue;
-    expect(warnings, equals(plan.warnings));
+    expect(warnings, equals(plan?.warnings));
   });
 
   test('planProvider recomputes after raceConfig mutation', () async {
-    final fake = FakePlanStorage();
-    final c = _makeContainer(fake);
+    final c = _makeContainer(_exampleStorage());
     addTearDown(c.dispose);
     await c.read(plannerNotifierProvider.future);
-    final initialTotal = c.read(planProvider).requireValue.summary.totalCarbs;
+    final initialTotal = c.read(planProvider).requireValue!.summary.totalCarbs;
 
     c
         .read(plannerNotifierProvider.notifier)
         .updateRaceConfig((cfg) => cfg.copyWith(targetCarbsGPerHr: 120));
     await Future<void>.delayed(Duration.zero);
 
-    // 120 g/hr × 4.5h ≈ 540g vs the seed's 80 × 4.5 = 360g. Allocator
+    // 120 g/hr × 4.5h ≈ 540g vs the example's 80 × 4.5 = 360g. Allocator
     // quantization keeps the exact value vague, but totals must differ.
     expect(
-      c.read(planProvider).requireValue.summary.totalCarbs,
+      c.read(planProvider).requireValue!.summary.totalCarbs,
       isNot(equals(initialTotal)),
     );
   });
 
   test('warningsProvider re-derives after state mutation', () async {
-    final fake = FakePlanStorage();
-    final c = _makeContainer(fake);
+    final c = _makeContainer(_exampleStorage());
     addTearDown(c.dispose);
     await c.read(plannerNotifierProvider.future);
     final initialWarnings = c.read(warningsProvider);
@@ -114,17 +152,16 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     // Driving carb target far past the gut-tolerance ceiling fires
-    // additional warnings. The list must not equal the seed warnings.
+    // additional warnings. The list differs from the starting warnings.
     final updatedWarnings = c.read(warningsProvider);
     expect(updatedWarnings, isNot(equals(initialWarnings)));
   });
 
   test('planProvider recomputes after athleteProfile mutation', () async {
-    final fake = FakePlanStorage();
-    final c = _makeContainer(fake);
+    final c = _makeContainer(_exampleStorage());
     addTearDown(c.dispose);
     await c.read(plannerNotifierProvider.future);
-    final initialWarnings = c.read(planProvider).requireValue.warnings;
+    final initialWarnings = c.read(planProvider).requireValue!.warnings;
 
     // Slamming gut tolerance below the carb target should re-derive the
     // warnings list — this exercises the engine path that depends on
@@ -135,7 +172,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(
-      c.read(planProvider).requireValue.warnings,
+      c.read(planProvider).requireValue!.warnings,
       isNot(equals(initialWarnings)),
     );
   });

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:race_fueling_app/domain/planner_state.dart';
 import 'package:race_fueling_app/presentation/providers/plan_provider.dart';
 import 'package:race_fueling_app/presentation/providers/plan_storage_provider.dart';
 import 'package:race_fueling_app/presentation/providers/save_status_provider.dart';
@@ -206,7 +207,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(2400, 400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [planStorageProvider.overrideWithValue(fake)],
@@ -289,7 +291,8 @@ void main() {
       // throwing a RenderFlex overflow.
       await tester.binding.setSurfaceSize(const Size(1000, 200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final fake = FakePlanStorage();
+      final fake = FakePlanStorage()
+        ..loaded = PlannerState.andaluciaStage3Example();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [planStorageProvider.overrideWithValue(fake)],
@@ -320,7 +323,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(4000, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [planStorageProvider.overrideWithValue(fake)],

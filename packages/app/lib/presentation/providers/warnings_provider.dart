@@ -1,5 +1,5 @@
 // ABOUTME: Convenience selector — flat list of warnings from the active plan.
-// ABOUTME: Empty list when planProvider is loading or in error.
+// ABOUTME: Empty list while there is no generated plan.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/domain.dart';
@@ -7,5 +7,5 @@ import 'plan_provider.dart';
 
 final warningsProvider = Provider<List<Warning>>((ref) {
   final plan = ref.watch(planProvider);
-  return plan.whenData((p) => p.warnings).value ?? const [];
+  return plan.whenData((p) => p?.warnings).value ?? const [];
 });

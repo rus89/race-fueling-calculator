@@ -51,8 +51,41 @@ class PlannerState {
     isSeedFallback: (json['isSeedFallback'] as bool?) ?? false,
   );
 
-  /// The Andalucía Bike Race Stage 3 seed (matches the prototype).
+  /// Fresh essentials for first run, start-over, and storage recovery.
   factory PlannerState.seed() => const PlannerState(
+    raceConfig: RaceConfig(
+      name: '',
+      duration: Duration(hours: 3),
+      timelineMode: TimelineMode.timeBased,
+      intervalMinutes: 15,
+      targetCarbsGPerHr: 60,
+      strategy: Strategy.steady,
+      discipline: Discipline.xcm,
+      selectedProducts: [],
+    ),
+    athleteProfile: AthleteProfile(
+      gutToleranceGPerHr: 60,
+      unitSystem: UnitSystem.metric,
+      bodyWeightKg: 70,
+    ),
+    isSeedFallback: true,
+  );
+
+  /// Whether the kit or any aid stop supplies configured fuel.
+  bool get hasConfiguredFuel =>
+      raceConfig.selectedProducts.isNotEmpty ||
+      raceConfig.aidStations.any((station) => station.refill.isNotEmpty);
+
+  /// Saved states from earlier versions can also carry the seed marker.
+  bool get isUntouchedSeed {
+    final seed = PlannerState.seed();
+    return isSeedFallback &&
+        raceConfig == seed.raceConfig &&
+        athleteProfile == seed.athleteProfile;
+  }
+
+  /// The Andalucía Bike Race Stage 3 example, also used by the web smoke.
+  factory PlannerState.andaluciaStage3Example() => const PlannerState(
     raceConfig: RaceConfig(
       name: 'Andalucía Bike Race — Stage 3',
       duration: Duration(hours: 4, minutes: 30),
@@ -82,6 +115,5 @@ class PlannerState {
       unitSystem: UnitSystem.metric,
       bodyWeightKg: 72,
     ),
-    isSeedFallback: true,
   );
 }

@@ -54,7 +54,8 @@ void main() {
 
   testWidgets('renders 6 stat cards and race title', (tester) async {
     await sizeCanvas(tester);
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     expect(find.text('Avg carbs / hr'), findsOneWidget);
@@ -67,7 +68,8 @@ void main() {
 
   testWidgets('renders the race name as the canvas title', (tester) async {
     await sizeCanvas(tester);
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     expect(find.text('Andalucía Bike Race — Stage 3'), findsOneWidget);
@@ -78,7 +80,9 @@ void main() {
   ) async {
     await sizeCanvas(tester);
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(wrap(FakePlanStorage()));
+    await tester.pumpWidget(
+      wrap(FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example()),
+    );
     await tester.pumpAndSettle();
 
     final firstBottle = find.bySemanticsLabel(
@@ -123,7 +127,9 @@ void main() {
     tester,
   ) async {
     await sizeCanvas(tester);
-    await tester.pumpWidget(wrap(FakePlanStorage()));
+    await tester.pumpWidget(
+      wrap(FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Drinks & refills'), findsOneWidget);
     expect(find.textContaining('325 mL/hr (52 g carbs/hr)'), findsWidgets);
@@ -281,7 +287,8 @@ void main() {
 
   testWidgets('race name has Semantics header flag', (tester) async {
     await sizeCanvas(tester);
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     final handle = tester.ensureSemantics();
@@ -296,10 +303,11 @@ void main() {
     tester,
   ) async {
     await sizeCanvas(tester);
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
-    // The Andalucía seed produces more glucose than fructose, so the
+    // The Andalucía example produces more glucose than fructose, so the
     // glucose/fructose ratio is > 1. The StatCard's Semantics label is
     // the source of truth for the displayed value (RichText doesn't match
     // find.text reliably).
@@ -321,7 +329,7 @@ void main() {
     tester,
   ) async {
     await sizeCanvas(tester);
-    final seed = PlannerState.seed();
+    final seed = PlannerState.andaluciaStage3Example();
     final fake = FakePlanStorage()
       ..loaded = seed.copyWith(
         raceConfig: RaceConfig.fromJson({
@@ -339,7 +347,8 @@ void main() {
   testWidgets('renders without overflow at 200% text scale', (tester) async {
     await tester.binding.setSurfaceSize(const Size(2400, 3200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
@@ -364,7 +373,8 @@ void main() {
       // can occur (RenderFlex overflow throws an Exception during paint).
       await tester.binding.setSurfaceSize(const Size(600, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final fake = FakePlanStorage();
+      final fake = FakePlanStorage()
+        ..loaded = PlannerState.andaluciaStage3Example();
       await tester.pumpWidget(wrap(fake));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -402,7 +412,8 @@ void main() {
     // uses IntrinsicHeight + Row, NOT Wrap.
     await tester.binding.setSurfaceSize(const Size(936, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     expect(find.byType(IntrinsicHeight), findsOneWidget);
@@ -416,7 +427,8 @@ void main() {
     // threshold; Wrap branch.
     await tester.binding.setSurfaceSize(const Size(935, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final fake = FakePlanStorage();
+    final fake = FakePlanStorage()
+      ..loaded = PlannerState.andaluciaStage3Example();
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();
     expect(statGridWrap, findsOneWidget);
@@ -430,14 +442,10 @@ void main() {
     // A zero-duration race produces no fuel events or sip windows.
     // This is the path the empty-state CTA catches (the user
     // cleared duration or hasn't set one yet).
-    final seed = PlannerState.seed();
+    final seed = PlannerState.andaluciaStage3Example();
     final fake = FakePlanStorage()
       ..loaded = seed.copyWith(
-        raceConfig: seed.raceConfig.copyWith(
-          duration: Duration.zero,
-          selectedProducts: const [],
-          aidStations: const [],
-        ),
+        raceConfig: seed.raceConfig.copyWith(duration: Duration.zero),
       );
     await tester.pumpWidget(wrap(fake));
     await tester.pumpAndSettle();

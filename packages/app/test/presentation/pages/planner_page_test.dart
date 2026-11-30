@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:race_fueling_app/domain/planner_state.dart';
 import 'package:race_fueling_app/presentation/pages/planner_page.dart';
 import 'package:race_fueling_app/presentation/panels/diagnostics_rail.dart';
 import 'package:race_fueling_app/presentation/panels/setup_rail.dart';
@@ -24,7 +25,11 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [planStorageProvider.overrideWithValue(FakePlanStorage())],
+        overrides: [
+          planStorageProvider.overrideWithValue(
+            FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example(),
+          ),
+        ],
         child: const MaterialApp(home: PlannerPage()),
       ),
     );

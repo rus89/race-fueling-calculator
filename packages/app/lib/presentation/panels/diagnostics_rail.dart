@@ -1,5 +1,5 @@
 // ABOUTME: Right pane — carb-source ratio bar, caffeine meter, flag list.
-// ABOUTME: Branches on planProvider AsyncValue (PB-DATA-1) — loading / error / data.
+// ABOUTME: Shows diagnostics once fuel is configured for the working plan.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -63,41 +63,48 @@ class DiagnosticsRail extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text('Checks', style: BonkType.railTitle),
                 const SizedBox(height: 18),
-                Semantics(
-                  header: true,
-                  child: Text('CARB SOURCES', style: BonkType.sectionLabel),
-                ),
-                const SizedBox(height: 10),
-                RatioBar(
-                  glucose: plan.summary.totalGlucose,
-                  fructose: plan.summary.totalFructose,
-                ),
-                const SizedBox(height: 22),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'CAFFEINE — ${plan.summary.totalCaffeineMg.isFinite ? plan.summary.totalCaffeineMg.round() : 0} MG',
-                    style: BonkType.sectionLabel,
+                if (plan == null)
+                  Text(
+                    'Checks appear after you add fuel.',
+                    style: BonkType.railSub,
+                  )
+                else ...[
+                  Semantics(
+                    header: true,
+                    child: Text('CARB SOURCES', style: BonkType.sectionLabel),
                   ),
-                ),
-                const SizedBox(height: 10),
-                CaffeineMeter(
-                  totalMg: plan.summary.totalCaffeineMg,
-                  bodyKg: bodyKg,
-                ),
-                const SizedBox(height: 22),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'FLAGS (${warnings.length})',
-                    style: BonkType.sectionLabel,
+                  const SizedBox(height: 10),
+                  RatioBar(
+                    glucose: plan.summary.totalGlucose,
+                    fructose: plan.summary.totalFructose,
                   ),
-                ),
-                const SizedBox(height: 10),
-                if (warnings.isEmpty)
-                  const _AllClearCard()
-                else
-                  for (final w in warnings) FlagCard(warning: w),
+                  const SizedBox(height: 22),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'CAFFEINE — ${plan.summary.totalCaffeineMg.isFinite ? plan.summary.totalCaffeineMg.round() : 0} MG',
+                      style: BonkType.sectionLabel,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  CaffeineMeter(
+                    totalMg: plan.summary.totalCaffeineMg,
+                    bodyKg: bodyKg,
+                  ),
+                  const SizedBox(height: 22),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'FLAGS (${warnings.length})',
+                      style: BonkType.sectionLabel,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (warnings.isEmpty)
+                    const _AllClearCard()
+                  else
+                    for (final w in warnings) FlagCard(warning: w),
+                ],
               ],
             ),
           );

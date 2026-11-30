@@ -31,15 +31,17 @@ void main() {
   });
 
   group('PlannerState.seed()', () {
-    test('matches the documented Andalucía Bike Race Stage 3 fixture', () {
+    test('prefills essentials with an empty kit and no aid stops', () {
       final s = PlannerState.seed();
-      expect(s.raceConfig.name, contains('Andalucía'));
-      expect(s.raceConfig.duration, const Duration(hours: 4, minutes: 30));
-      expect(s.raceConfig.targetCarbsGPerHr, 80);
-      expect(s.raceConfig.discipline, Discipline.xcm);
-      expect(s.raceConfig.aidStations.length, 2);
-      expect(s.athleteProfile.gutToleranceGPerHr, 75);
-      expect(s.athleteProfile.bodyWeightKg, 72);
+      expect(s.raceConfig.name, isEmpty);
+      expect(s.raceConfig.duration, const Duration(hours: 3));
+      expect(s.raceConfig.distanceKm, isNull);
+      expect(s.raceConfig.targetCarbsGPerHr, 60);
+      expect(s.raceConfig.selectedProducts, isEmpty);
+      expect(s.raceConfig.aidStations, isEmpty);
+      expect(s.athleteProfile.gutToleranceGPerHr, 60);
+      expect(s.athleteProfile.bodyWeightKg, 70);
+      expect(s.athleteProfile.unitSystem, UnitSystem.metric);
     });
 
     test('seed() flags isSeedFallback true', () {

@@ -1,6 +1,5 @@
-// ABOUTME: Computes FuelingPlan from PlannerState; exposes only engine output.
-// ABOUTME: F1 reads plannerNotifierProvider for isSeedFallback (quickstart UX).
-// ABOUTME: AsyncValue<FuelingPlan> preserves error surface for the recovery banner.
+// ABOUTME: Generates a fueling plan when the working setup has configured fuel.
+// ABOUTME: Distinguishes an empty kit from loading and plan errors.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/domain.dart';
@@ -13,12 +12,13 @@ import 'product_library_provider.dart';
 // AsyncError(error, stack) for consumers — F1's recovery banner is the
 // recovery primitive here, not silent stale-data carryover. The UI branches
 // on (hasError, hasValue) independently.
-final planProvider = Provider<AsyncValue<FuelingPlan>>((ref) {
+final planProvider = Provider<AsyncValue<FuelingPlan?>>((ref) {
   final asyncState = ref.watch(plannerNotifierProvider);
   final library = ref.watch(productLibraryProvider);
-  return asyncState.unwrapPrevious().whenData(
-    (state) => generatePlan(state.raceConfig, state.athleteProfile, library),
-  );
+  return asyncState.unwrapPrevious().whenData((state) {
+    if (!state.hasConfiguredFuel) return null;
+    return generatePlan(state.raceConfig, state.athleteProfile, library);
+  });
 });
 
 /// The current load/engine error from the planner notifier, BEFORE

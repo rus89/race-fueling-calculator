@@ -91,7 +91,9 @@ class _RailBody extends ConsumerWidget {
                   Text('Race parameters', style: BonkType.railTitle),
                   const SizedBox(height: 4),
                   Text(
-                    'Tune inputs. Plan recomputes live.',
+                    state.hasConfiguredFuel
+                        ? 'Tune inputs. Plan recomputes live.'
+                        : 'Add a product in Inventory to generate your plan.',
                     style: BonkType.railSub,
                   ),
                 ],

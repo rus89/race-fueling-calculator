@@ -1,12 +1,23 @@
 // ABOUTME: Round-trip + corrupt-blob + schema-validation tests for PlanStorageLocal.
 // ABOUTME: Uses SharedPreferences in-memory mock (setMockInitialValues).
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:race_fueling_app/data/plan_storage.dart';
 import 'package:race_fueling_app/data/plan_storage_local.dart';
 import 'package:race_fueling_app/domain/planner_state.dart';
+import 'package:race_fueling_app/presentation/providers/planner_notifier.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+Future<Map<String, dynamic>> _andaluciaFixture() async =>
+    jsonDecode(
+          await File(
+            '../../scripts/fixtures/andalucia-stage-3.json',
+          ).readAsString(),
+        )
+        as Map<String, dynamic>;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +38,55 @@ void main() {
     final loaded = await storage.load();
     expect(loaded, isNotNull);
     expect(loaded!.toJson(), equals(original.toJson()));
+  });
+
+  test(
+    'the app example matches the checked-in browser smoke fixture',
+    () async {
+      final fixture = PlannerState.fromJson(await _andaluciaFixture());
+      expect(PlannerState.andaluciaStage3Example().toJson(), fixture.toJson());
+    },
+  );
+
+  test(
+    'app startup preserves the older saved Andalucía kit and marker',
+    () async {
+      final saved = await _andaluciaFixture()
+        ..['isSeedFallback'] = true;
+      final raw = jsonEncode(saved);
+      const workingPlanKey = 'bonk_v1.working_plan';
+      SharedPreferences.setMockInitialValues({workingPlanKey: raw});
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final state = await container.read(plannerNotifierProvider.future);
+      expect(state.toJson(), PlannerState.fromJson(saved).toJson());
+      expect(state.raceConfig.selectedProducts, hasLength(5));
+      expect(state.isSeedFallback, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(workingPlanKey), raw);
+    },
+  );
+
+  test('app startup preserves a returning user’s edited kit', () async {
+    final saved = await _andaluciaFixture();
+    final race = saved['raceConfig'] as Map<String, dynamic>;
+    race
+      ..['name'] = 'My race'
+      ..['selectedProducts'] = [
+        {'productId': 'precision-pf30-gel', 'quantity': 3},
+        {'productId': 'clif-bloks', 'quantity': 2},
+      ];
+    final raw = jsonEncode(saved);
+    const workingPlanKey = 'bonk_v1.working_plan';
+    SharedPreferences.setMockInitialValues({workingPlanKey: raw});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final state = await container.read(plannerNotifierProvider.future);
+    expect(state.toJson(), PlannerState.fromJson(saved).toJson());
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(workingPlanKey), raw);
   });
 
   test('clear() removes the saved state', () async {

@@ -185,6 +185,16 @@ class PlannerNotifier extends AsyncNotifier<PlannerState> {
     _emitForce(PlannerState.seed(), flushNow: true);
   }
 
+  /// Load the example only if the empty setup shown to the user is current.
+  void loadAndaluciaStage3Example(PlannerState shown) {
+    if (state case AsyncData(
+      :final value,
+    ) when identical(value, shown) && !value.hasConfiguredFuel) {
+      _emit(PlannerState.andaluciaStage3Example());
+      _saveDebouncer.flush();
+    }
+  }
+
   /// Test-only re-emit hook so the AsyncError guard in `_emit` is reachable
   /// from unit tests without provoking an artificial AsyncError. Mirrors
   /// the public mutator API but bypasses the lambda.

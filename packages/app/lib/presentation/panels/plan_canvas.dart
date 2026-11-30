@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/plan_storage.dart';
 import '../../domain/domain.dart';
+import '../../domain/planner_state.dart';
 import '../providers/plan_provider.dart';
 import '../providers/planner_notifier.dart';
 import '../providers/product_library_provider.dart';
@@ -52,36 +53,75 @@ class PlanCanvas extends ConsumerWidget {
         error: (e, st) => _ErrorFallback(error: e),
         data: (plan) => _Body(
           plan: plan,
+          config: plan?.raceConfig ?? state.raceConfig,
           products: products,
           gutWarningThreshold: state.athleteProfile.gutWarningThresholdGPerHr,
+          onLoadExample: () => _loadExample(context, ref, state),
         ),
       ),
     );
   }
+
+  Future<void> _loadExample(
+    BuildContext context,
+    WidgetRef ref,
+    PlannerState shown,
+  ) async {
+    if (!shown.isUntouchedSeed) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Replace your setup?'),
+          content: const Text(
+            'Loading the Andalucía Stage 3 example replaces your current '
+            'race settings and athlete profile.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Load example'),
+            ),
+          ],
+        ),
+      );
+      if (replace != true || !context.mounted) return;
+    }
+    ref
+        .read(plannerNotifierProvider.notifier)
+        .loadAndaluciaStage3Example(shown);
+  }
 }
 
 class _Body extends StatelessWidget {
-  final FuelingPlan plan;
+  final FuelingPlan? plan;
+  final RaceConfig config;
   final double gutWarningThreshold;
   final List<Product> products;
+  final VoidCallback onLoadExample;
   const _Body({
     required this.plan,
+    required this.config,
     required this.products,
     required this.gutWarningThreshold,
+    required this.onLoadExample,
   });
 
   @override
   Widget build(BuildContext context) {
-    final config = plan.raceConfig;
+    final plan = this.plan;
     final drinkIds = {
       for (final product in products)
         if (product.sipMinutes != null) product.id,
     };
-    final hasDrinkPickup = projectAidStops(
-      config,
-    ).any((stop) => stop.refill.any(drinkIds.contains));
-    final isEmpty =
-        plan.events.isEmpty && plan.drinks.isEmpty && !hasDrinkPickup;
+    final hasDrinkPickup =
+        plan != null &&
+        projectAidStops(
+          config,
+        ).any((stop) => stop.refill.any(drinkIds.contains));
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 80),
@@ -103,7 +143,11 @@ class _Body extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 22),
-          if (isEmpty)
+          if (plan == null)
+            _EmptyState(onLoadExample: onLoadExample)
+          else if (plan.events.isEmpty &&
+              plan.drinks.isEmpty &&
+              !hasDrinkPickup)
             const _EmptyState()
           else ...[
             _StatsGrid(plan: plan, target: config.targetCarbsGPerHr),
@@ -267,13 +311,15 @@ class _StatsGrid extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+  final VoidCallback? onLoadExample;
+  const _EmptyState({this.onLoadExample});
 
   @override
   Widget build(BuildContext context) {
-    const subhead =
-        'Set a duration and add at least one product in Setup to compute '
-        'your plan.';
+    final subhead = onLoadExample == null
+        ? 'Set a duration and add at least one product in Setup to compute '
+              'your plan.'
+        : 'Add a product in Setup → Inventory to generate your plan.';
     return Semantics(
       container: true,
       label: 'No plan yet. $subhead',
@@ -298,6 +344,13 @@ class _EmptyState extends StatelessWidget {
                 style: BonkType.sans(size: 13).copyWith(color: BonkTokens.ink2),
               ),
             ),
+            if (onLoadExample != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: onLoadExample,
+                child: const Text('Load Andalucía Stage 3 example'),
+              ),
+            ],
           ],
         ),
       ),

@@ -27,9 +27,11 @@ void main() {
     final c = _makeContainer(fake);
     addTearDown(c.dispose);
     final state = await c.read(plannerNotifierProvider.future);
-    expect(state.raceConfig.name, contains('Andalucía'));
+    expect(state.raceConfig.name, isEmpty);
+    expect(state.raceConfig.selectedProducts, isEmpty);
+    expect(state.raceConfig.aidStations, isEmpty);
     // Empty drive ⇒ first-run seed; the flag flips so the UI can offer a
-    // quickstart banner without misreading "Andalucía" as a saved blob.
+    // first-run guidance without treating it as an existing saved plan.
     expect(state.isSeedFallback, isTrue);
   });
 
@@ -77,6 +79,26 @@ void main() {
     // The persisted flag is authoritative — load doesn't clobber it.
     expect(state.isSeedFallback, isFalse);
   });
+
+  test(
+    'example loading preserves empty setup edits made after it was shown',
+    () async {
+      final fake = FakePlanStorage();
+      final container = _makeContainer(fake);
+      addTearDown(container.dispose);
+      final shown = await container.read(plannerNotifierProvider.future);
+      final notifier = container.read(plannerNotifierProvider.notifier);
+      notifier.updateRaceConfig((config) => config.copyWith(name: 'My race'));
+
+      notifier.loadAndaluciaStage3Example(shown);
+      await Future<void>.delayed(_pastDebounceWindow);
+
+      final current = container.read(plannerNotifierProvider).requireValue;
+      expect(current.raceConfig.name, 'My race');
+      expect(current.raceConfig.selectedProducts, isEmpty);
+      expect(fake.lastSaved?.toJson(), current.toJson());
+    },
+  );
 
   test(
     'loaded blob with isSeedFallback: true survives until first edit',
@@ -400,7 +422,8 @@ void main() {
       // Let the load complete — state must resolve to the seed normally.
       fake.loadGate!.complete();
       final resolved = await c.read(plannerNotifierProvider.future);
-      expect(resolved.raceConfig.name, contains('Andalucía'));
+      expect(resolved.raceConfig.name, isEmpty);
+      expect(resolved.raceConfig.selectedProducts, isEmpty);
     },
   );
 
@@ -562,7 +585,9 @@ void main() {
       await Future<void>.value();
 
       final after = c.read(plannerNotifierProvider).requireValue;
-      expect(after.raceConfig.name, contains('Andalucía'));
+      expect(after.raceConfig.name, isEmpty);
+      expect(after.raceConfig.selectedProducts, isEmpty);
+      expect(after.raceConfig.aidStations, isEmpty);
       // The seed flag must survive — the explicit "Reset" intent restores
       // the quickstart treatment instead of silently advancing past it.
       expect(after.isSeedFallback, isTrue);

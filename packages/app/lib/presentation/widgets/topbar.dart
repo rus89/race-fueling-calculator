@@ -1,5 +1,5 @@
 // ABOUTME: Fixed 44px header — brand + plan summary + save-status indicator.
-// ABOUTME: Reads planProvider (AsyncValue<FuelingPlan>) for totals; saveStatusProvider for the indicator.
+// ABOUTME: Shows generated plan totals and working-plan save status.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,7 +34,7 @@ class BonkTopbar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final asyncPlan = ref.watch(planProvider);
+    final plan = ref.watch(planProvider).value;
     final asyncState = ref.watch(plannerNotifierProvider);
     final saveStatus = ref.watch(saveStatusProvider);
     final indicator = _saveIndicator(saveStatus);
@@ -108,9 +108,7 @@ class BonkTopbar extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               mainAxisSize: MainAxisSize.max,
               children: [
-                // Plan summary — only when planProvider has resolved AND notifier has state.
-                // planProvider is AsyncValue<FuelingPlan> (PB-DATA-1); use hasValue, not != null.
-                if (asyncPlan.hasValue && asyncState.hasValue) ...[
+                if (plan != null && asyncState.hasValue) ...[
                   Flexible(
                     child: Text(
                       'Plan',
@@ -125,8 +123,7 @@ class BonkTopbar extends ConsumerWidget {
                   Flexible(
                     child: Builder(
                       builder: (_) {
-                        final totalCarbs =
-                            asyncPlan.requireValue.summary.totalCarbs;
+                        final totalCarbs = plan.summary.totalCarbs;
                         final carbsStr = totalCarbs.isFinite
                             ? totalCarbs.round().toString()
                             : '—';

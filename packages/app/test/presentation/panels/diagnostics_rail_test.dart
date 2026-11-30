@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:race_fueling_app/data/plan_storage.dart';
+import 'package:race_fueling_app/domain/planner_state.dart';
 import 'package:race_fueling_app/presentation/panels/diagnostics_rail.dart';
 import 'package:race_fueling_app/presentation/providers/plan_storage_provider.dart';
 import 'package:race_fueling_app/presentation/providers/warnings_provider.dart';
@@ -24,7 +25,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            planStorageProvider.overrideWithValue(FakePlanStorage()),
+            planStorageProvider.overrideWithValue(
+              FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example(),
+            ),
             warningsProvider.overrideWith((ref) => const []),
           ],
           child: const MaterialApp(
@@ -56,7 +59,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          planStorageProvider.overrideWithValue(FakePlanStorage()),
+          planStorageProvider.overrideWithValue(
+            FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example(),
+          ),
           warningsProvider.overrideWith(
             (ref) => [
               Warning(
@@ -126,7 +131,11 @@ void main() {
   testWidgets('survives 200% textScaler at 360px width', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [planStorageProvider.overrideWithValue(FakePlanStorage())],
+        overrides: [
+          planStorageProvider.overrideWithValue(
+            FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example(),
+          ),
+        ],
         child: const MaterialApp(
           home: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(2.0)),
@@ -145,7 +154,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          planStorageProvider.overrideWithValue(FakePlanStorage()),
+          planStorageProvider.overrideWithValue(
+            FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example(),
+          ),
           warningsProvider.overrideWith((ref) => const []),
         ],
         child: const MaterialApp(
@@ -172,7 +183,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            planStorageProvider.overrideWithValue(FakePlanStorage()),
+            planStorageProvider.overrideWithValue(
+              FakePlanStorage()..loaded = PlannerState.andaluciaStage3Example(),
+            ),
             warningsProvider.overrideWith((ref) => const []),
           ],
           child: const MaterialApp(
