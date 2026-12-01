@@ -11,6 +11,7 @@
 - Run `dart format` on changed Dart files. Authored Dart files under `packages/` start with two `// ABOUTME:` lines. Use domain names and `// TODO(reason):` for deferred work. Regenerate generated files through their tool.
 - Validate external input at its boundary. Use the existing storage and state abstractions. Keep credentials in local environment or secret storage.
 - Work on a task branch, use small conventional commits, and honor the repository's Git hooks. Keep the commit scoped to the task.
+- **Before merging a change that can affect the web app**, including changes to its engine, assets or build inputs, run `python3 scripts/preview-web.py --review` on the committed task branch. Give Milan the printed URL for visual review and keep the process running. Merge from `main` with `python3 scripts/check-review.py --merge <preview-url> <task-branch>`. If the candidate changes, rebuild and share the new preview.
 
 ## Architecture
 

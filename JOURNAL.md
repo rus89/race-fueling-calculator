@@ -1499,3 +1499,7 @@ The two P3 regressions also failed before their fixes. An unresolved refill prev
 Workspace and Flutter analysis were clean. All 278 core, 282 CLI, and 352 Flutter tests passed. The Andalucía Stage 3 CLI runs produced 362 g and nine solid actions at 80 g/hr, and 269.5 g and five solid actions at 60 g/hr. The rolling peaks were 82.5 g/hr at 04:30 and 78 g/hr at 01:30, respectively. Both targets retained five bottle windows, the SiS hand-ups at 01:30 and 03:00, and the Maurten CAF hand-up at 03:00. Neither run triggered the gut-tolerance warning.
 
 The Dart quality review passed. In the rebuilt local preview, Chrome confirmed the same peaks, displayed totals, five bottle windows, sip rates, and SiS pickups for both targets. It saved the change to 60 g/hr through the actual slider. The preview had no uncaught browser errors or failed local requests. The release build emitted the existing Cupertino icon-font warning.
+
+## 2026-12-01 — Local visual review before merge
+
+Milan chose to review app-visible changes before merge. The review command builds a temporary checkout of the committed task revision, runs the existing Chrome smoke check, and leaves the checked build available at the printed loopback URL. The merge command verifies the live revision and fast-forwards main to that commit. A changed candidate needs a fresh preview. The regression suite exercises both commands in disposable repositories and runs on branch pushes.

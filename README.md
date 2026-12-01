@@ -302,6 +302,28 @@ annotated model, regenerate before committing.
 
 ### Local web release preview
 
+For visual review before merge, start this in the clean task checkout:
+
+```bash
+python3 scripts/preview-web.py --review
+```
+
+The command builds a temporary checkout of the committed revision and runs
+the Chrome smoke check. It prints a local URL after Chrome passes. Share the
+URL with Milan and leave that terminal running for review.
+
+From the checkout on `main`, use the URL and task branch name to merge:
+
+```bash
+python3 scripts/check-review.py --merge <preview-url> <task-branch>
+```
+
+The tool checks that the URL still serves the reviewed commit and fast-forwards
+`main` to that commit. If the branch changes or needs rebasing, build a new
+review preview. To run just the check, omit `--merge`.
+
+For a quick preview of work in progress, run:
+
 ```bash
 python3 scripts/preview-web.py
 ```

@@ -18,6 +18,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test the local review and merge commands
+        run: python3 scripts/test-review.py
+
       - name: Set up Flutter 3.41.3
         env:
           FLUTTER_VERSION: '3.41.3'
