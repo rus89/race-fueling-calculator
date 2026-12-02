@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# ABOUTME: Exercises verification journal summaries with isolated command stubs.
-# ABOUTME: Checks final test counts, process failures, and terminal interruption.
+# ABOUTME: Exercises shared verification and commit hooks with isolated command stubs.
+# ABOUTME: Checks diagnostics, journal counts, process failures, and interruption.
 import errno
 import json
 import os
 from pathlib import Path
 import pty
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 VERIFY = ROOT / 'scripts' / 'verify.sh'
+NODE = shutil.which('node')
 STUB = r'''
 import json
 import os
@@ -29,7 +31,7 @@ args = sys.argv[1:]
 with open(os.environ['VERIFY_CALLS'], 'a') as log:
     log.write(json.dumps([command, args, str(Path.cwd())]) + '\n')
 if command == 'dart' and args[0] == 'analyze':
-    print('No issues found!')
+    print(os.environ.get('ANALYSIS_OUTPUT', 'No issues found!'))
     sys.exit(int(os.environ.get('ANALYSIS_EXIT', '0')))
 if args[0] == 'test':
     if command == 'flutter':
@@ -41,6 +43,8 @@ if args[0] == 'test':
                 signal.pause()
         if os.environ.get('FLUTTER_PARTIAL'):
             sys.exit(9)
+        if os.environ.get('FLUTTER_VERBOSE'):
+            print('verbose passing app output\n' * int(os.environ['FLUTTER_VERBOSE']))
         print(os.environ.get('FLUTTER_FINAL', '00:01 +23: All tests passed!'))
         sys.exit(int(os.environ.get('FLUTTER_EXIT', '0')))
     count = 11 if Path.cwd().name == 'core' else 17
@@ -86,6 +90,63 @@ class VerifyJournalTests(unittest.TestCase):
             timeout=15,
             check=False,
         )
+
+    def run_commit_hook(self, script=None, **environment):
+        # A copied checkout also proves the hook resolves its own shared script.
+        checkout = self.directory / 'checkout'
+        shutil.copytree(ROOT / 'agent-config' / 'hooks', checkout / 'agent-config' / 'hooks')
+        (checkout / 'scripts').mkdir()
+        if script is None:
+            shutil.copyfile(VERIFY, checkout / 'scripts' / 'verify.sh')
+            for package in ('core', 'cli', 'app'):
+                (checkout / 'packages' / package).mkdir(parents=True)
+        else:
+            (checkout / 'scripts' / 'verify.sh').write_text(script)
+        result = subprocess.run(
+            [NODE, str(checkout / 'agent-config' / 'hooks' / 'run.cjs')],
+            input=json.dumps({
+                'hook_event_name': 'PreToolUse',
+                'tool_name': 'Bash',
+                'tool_input': {'command': 'git commit -m "test"'},
+            }),
+            cwd=self.directory,
+            env={**self.environment, **environment},
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
+        return json.loads(result.stdout)['hookSpecificOutput'] if result.stdout else None
+
+    @unittest.skipUnless(NODE, 'requires Node for the existing agent hook')
+    def test_commit_hook_delegates_to_shared_script(self):
+        marker = self.directory / 'shared-script-ran'
+        result = self.run_commit_hook(f'touch "{marker}"\nexit 0\n')
+        self.assertTrue(marker.exists())
+        self.assertIsNone(result)
+        self.assertFalse(self.calls_path.exists())
+
+    @unittest.skipUnless(NODE, 'requires Node for the existing agent hook')
+    def test_commit_hook_denies_shared_script_failure(self):
+        result = self.run_commit_hook('echo "shared verification failure" >&2\nexit 7\n')
+        self.assertEqual(result['permissionDecision'], 'deny')
+        self.assertIn('shared verification failure', result['permissionDecisionReason'])
+
+    @unittest.skipUnless(NODE, 'requires Node for the existing agent hook')
+    def test_commit_hook_allows_output_larger_than_child_process_buffer(self):
+        result = self.run_commit_hook(FLUTTER_VERBOSE='400000')
+        self.assertIsNone(result)
+        self.assertEqual(len(self.calls()), 4)
+
+    @unittest.skipUnless(NODE, 'requires Node for the existing agent hook')
+    def test_commit_hook_retains_early_failure_after_verbose_suite(self):
+        result = self.run_commit_hook(
+            ANALYSIS_EXIT='2', ANALYSIS_OUTPUT='lib/example.dart:42: fix this analyzer issue',
+            FLUTTER_VERBOSE='1000',
+        )
+        self.assertEqual(result['permissionDecision'], 'deny')
+        self.assertIn('Workspace analysis', result['permissionDecisionReason'])
+        self.assertIn('lib/example.dart:42: fix this analyzer issue', result['permissionDecisionReason'])
+        self.assertEqual(len(self.calls()), 4)
 
     def journal(self, output):
         self.assertEqual(output.count('== Journal draft =='), 1, output)

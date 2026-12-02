@@ -12,23 +12,22 @@ web=0
 generated=0
 scratch=''
 active_check=''
+failure_details=''
 
 run_check() {
   local key="$1" label="$2" directory="$3" status
   shift 3
   active_check="$key"
   printf '\n== %s ==\n' "$label"
-  if [[ $journal == 1 && ( $key == core || $key == cli || $key == flutter ) ]]; then
-    (cd -- "$directory" && "$@") | tee "$scratch/$key.log"
-    status=${PIPESTATUS[0]}
-  else
-    (cd -- "$directory" && "$@")
-    status=$?
-  fi
+  (cd -- "$directory" && "$@") 2>&1 | tee "$scratch/$key.log"
+  status=${PIPESTATUS[0]}
   printf -v "${key}_exit" '%s' "$status"
   active_check=''
   if [[ $status != 0 ]]; then
     failed=1
+    # Repeat bounded diagnostics at the end so callers that keep only an output
+    # tail still see an early failure after verbose passing suites.
+    failure_details+=$'\n'"$label: exit $status"$'\n'"$(tail -c 1500 "$scratch/$key.log")"$'\n'
   fi
   printf '%s: exit %s\n' "$label" "$status"
   return "$status"
@@ -65,7 +64,7 @@ journal_check() {
   else
     printf '**skipped**'
   fi
-  if [[ -f "$scratch/$key.log" ]]; then
+  if [[ ( $key == core || $key == cli || $key == flutter ) && -f "$scratch/$key.log" ]]; then
     counts=$(test_counts "$scratch/$key.log")
     if [[ -n $counts ]]; then
       printf ' (%s)' "$counts"
@@ -78,6 +77,9 @@ journal_check() {
 
 finish() {
   local run_exit="$1"
+  if [[ -n $failure_details ]]; then
+    printf '\n== Failed checks ==\n%s' "$failure_details"
+  fi
   if [[ $journal == 1 ]]; then
     # The Markdown needs literal backticks around the commit.
     # shellcheck disable=SC2016
@@ -149,9 +151,9 @@ if [[ $journal == 1 ]]; then
     worktree_note=' (working tree included local changes)'
   fi
 fi
+scratch=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$scratch"' EXIT
 if [[ $journal == 1 || $web == 1 ]]; then
-  scratch=$(mktemp -d) || exit 1
-  trap 'rm -rf -- "$scratch"' EXIT
   trap 'finish 130' INT
   trap 'finish 143' TERM
 fi

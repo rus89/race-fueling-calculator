@@ -1503,3 +1503,9 @@ The Dart quality review passed. In the rebuilt local preview, Chrome confirmed t
 ## 2026-12-01 — Local visual review before merge
 
 Milan chose to review app-visible changes before merge. The review command builds a temporary checkout of the committed task revision, runs the existing Chrome smoke check, and leaves the checked build available at the printed loopback URL. The merge command verifies the live revision and fast-forwards main to that commit. A changed candidate needs a fresh preview. The regression suite exercises both commands in disposable repositories and runs on branch pushes.
+
+## 2026-12-02 — Agent-agnostic repository workflow
+
+Any agent can start from `AGENTS.md`, follow the Dart review checklist, and use the terminal verifier and Chrome preview. The Claude Code and Codex hooks call the same verifier as CI. The verifier preserves early failure details when later suites are verbose, and CI exercises that behavior. Milan chose the GitHub Actions `verify` check as the required check for shared `main`.
+
+Workspace analysis, 278 core tests, 282 CLI tests, 352 Flutter tests, 11 verifier regressions, 13 preview and merge regressions, and the Dart quality review passed. The release smoke check confirmed 362 g at 80 g/hr and 270 g at 60 g/hr with no browser errors or failed preview requests.

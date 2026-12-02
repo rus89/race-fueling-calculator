@@ -34,7 +34,7 @@ function fileProtection(files, isEdit) {
   return null;
 }
 
-function runCheck(command, args, cwd, label) {
+function runCheck(command, args, cwd, label, detailLimit = 3500) {
   const result = spawnSync(command, args, {
     cwd,
     encoding: 'utf8',
@@ -46,20 +46,17 @@ function runCheck(command, args, cwd, label) {
     .filter(Boolean)
     .join('\n')
     .trim()
-    .slice(-3500);
+    .slice(-detailLimit);
   const outcome = result.signal || `exit ${result.status ?? 'unknown'}`;
   return `${label} (${outcome})\n${details}`.trimEnd();
 }
 
 function verifyCommit() {
-  const checks = [
-    ['dart', ['analyze'], root, 'Workspace analysis'],
-    ['dart', ['test', '--reporter', 'expanded'], path.join(root, 'packages/core'), 'Core tests'],
-    ['dart', ['test', '--reporter', 'expanded'], path.join(root, 'packages/cli'), 'CLI tests'],
-    ['flutter', ['test', '--no-pub', '--reporter', 'expanded'], path.join(root, 'packages/app'), 'App tests'],
-  ];
-  const failures = checks.map(check => runCheck(...check)).filter(Boolean);
-  return failures.length ? `Bonk pre-commit verification failed.\n\n${failures.join('\n\n')}` : null;
+  // Bound aggregate suite output before spawnSync buffers it. pipefail preserves
+  // verification failure; verify.sh repeats failed-check diagnostics at the end.
+  return runCheck('bash', ['-o', 'pipefail', '-c',
+    'bash scripts/verify.sh 2>&1 | tail -c 12000'], root,
+    'Bonk pre-commit verification failed.', 12000);
 }
 
 function beforeTool(input) {

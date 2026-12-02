@@ -57,13 +57,13 @@ ADVISORY:
 
 ## Installation
 
-Requires the **Dart SDK ≥ 3.8.0** (workspace feature, plus
-`json_serializable`'s null-aware-element codegen).
+Install **Flutter 3.41.3**, the version used in CI. Flutter supplies the Dart
+SDK for the app, core, and CLI workspace.
 
 ```bash
 git clone <repo-url> race-fueling-calculator
 cd race-fueling-calculator
-dart pub get
+flutter pub get --enforce-lockfile
 ```
 
 Run the CLI in development:
@@ -242,38 +242,55 @@ race-fueling-calculator/
 │   ├── plans/v1.md                                  # v1.0 plan
 │   ├── plans/2026-04-30-v1.1-flutter-app.md         # current plan
 │   └── specs/                                       # design specs
-├── agent-config/             # Codex settings and shared agent tooling
+├── agent-config/             # Shared workflows and optional agent settings
 ├── JOURNAL.md                 # Phase log + Known Issues backlog
 ├── AGENTS.md                  # Canonical project instructions
 └── CLAUDE.md                  # Symlink to AGENTS.md
 ```
 
-## Agent configuration
+## Agent workflow
 
-Edit [AGENTS.md](AGENTS.md) for project rules and [agent-config/](agent-config/) for tooling. Codex finds the project config in `.codex/` and the Dart workflow in `.agents/skills/`. Claude follows relative symlinks for its instructions, settings, hooks, skills, reviewer, plans, and project MCP config.
+Start with [AGENTS.md](AGENTS.md). If your agent does not load it automatically,
+point it to the file when you start a session. The shared workflow uses the
+files and terminal commands in this repository.
 
-| Shared behavior | Source |
+| Step | Source |
 | --- | --- |
-| Tool hooks and Dart checks | [agent-config/hooks/](agent-config/hooks/) |
-| Dart red, green, refactor workflow | [agent-config/skills/tdd-dart/SKILL.md](agent-config/skills/tdd-dart/SKILL.md) |
-| Dart review checklist | [agent-config/dart-review.md](agent-config/dart-review.md) |
-| Plans and specs | [docs/superpowers/](docs/superpowers/) |
+| Dart red, green, refactor workflow | [tdd-dart](agent-config/skills/tdd-dart/SKILL.md) |
+| Workspace verification | [scripts/verify.sh](scripts/verify.sh) |
+| Read-only review before merge | [Dart review checklist](agent-config/dart-review.md) |
+| Web preview and browser checks | [Local web release preview](#local-web-release-preview) |
 
-The agent hooks use Node.js, Git, and the project’s Dart and Flutter SDKs. The project Context7 registration uses `npx`. Codex loads project config in a trusted checkout. If Codex requests hook review, inspect the project hooks in `/hooks` before enabling them. Claude’s existing local MCP registration takes precedence over a project registration with the same name. Local approvals belong in `.claude/settings.local.json`.
+Apply the review checklist directly when a named reviewer is unavailable. The
+checklist specifies the scope, evidence, and verdict to record.
+
+### Optional agent configuration
+
+Codex uses `.codex/` and `.agents/skills/`. Claude Code uses `CLAUDE.md`,
+`.claude/`, and `.mcp.json`. Their project adapters and shared hooks live in
+[agent-config/](agent-config/). Agent hooks require Node.js and Git. Context7
+uses `npx` when configured. Keep Claude Code local approvals in
+`.claude/settings.local.json`.
 
 ## Development
 
-Run the four checks required by the agent's pre-commit hook from the repository
-root. GitHub Actions runs the same command on branch pushes with Flutter 3.41.3.
+Run the workspace checks from the repository root before committing. The
+Claude Code and Codex hooks call the same verifier when enabled. GitHub Actions
+runs it on branch pushes using Flutter 3.41.3.
 
 ```bash
 flutter pub get --enforce-lockfile
 bash scripts/verify.sh
 ```
 
-CI also runs `bash scripts/verify.sh --check-generated` in its clean checkout.
-Use this mode in a disposable checkout to regenerate the core JSON serializers
-and report modified, removed, or new files. It replaces generated files in place.
+Push the task branch and wait for the GitHub Actions `verify` check to pass on
+the exact commit before updating shared `main`. The rule applies to fast-forward
+pushes as well as pull request merges.
+
+CI also tests the verification and preview scripts and runs
+`bash scripts/verify.sh --check-generated` in its clean checkout. Use this mode
+in a disposable checkout to regenerate the core JSON serializers and report
+modified, removed, or new files. It replaces generated files in place.
 
 ```bash
 bash scripts/verify.sh --journal
@@ -331,6 +348,11 @@ python3 scripts/preview-web.py
 With Flutter on `PATH`, this builds into a fresh temporary directory and prints
 the `http://127.0.0.1:<port>/` URL once it responds. Press Ctrl+C to stop the
 preview and remove its temporary build. Each run gets its own port.
+
+For interactive browser checks, open the printed URL in Chrome and use
+DevTools. For a breakpoint check, set the target width and height in Chrome’s
+responsive view and confirm `window.innerWidth` and `window.innerHeight` in the
+Console.
 
 ### Chrome smoke check
 

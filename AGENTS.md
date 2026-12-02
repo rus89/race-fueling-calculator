@@ -1,6 +1,6 @@
 # Race Fueling Calculator — Project Context
 
-> Edit this file for shared project instructions. `CLAUDE.md` points here. Project hooks and agent tooling live under `agent-config/`.
+> Start here in any coding agent. Project workflows and tooling live under `agent-config/`.
 
 ## Development workflow
 
@@ -10,7 +10,7 @@
 - Keep changes focused, preserve unrelated work, and match surrounding conventions. Prefer immutable data, typed errors, guarded nullable values, awaited futures, and exhaustive switches for sealed types. Check `context.mounted` when using a Flutter context after an await.
 - Run `dart format` on changed Dart files. Authored Dart files under `packages/` start with two `// ABOUTME:` lines. Use domain names and `// TODO(reason):` for deferred work. Regenerate generated files through their tool.
 - Validate external input at its boundary. Use the existing storage and state abstractions. Keep credentials in local environment or secret storage.
-- Work on a task branch, use small conventional commits, and honor the repository's Git hooks. Keep the commit scoped to the task.
+- Work on a task branch, use small conventional commits, and honor the repository's Git hooks. Keep the commit scoped to the task. Push the task branch and wait for the GitHub Actions `verify` check to pass on the commit before updating shared `main`.
 - **Before merging a change that can affect the web app**, including changes to its engine, assets or build inputs, run `python3 scripts/preview-web.py --review` on the committed task branch. Give Milan the printed URL for visual review and keep the process running. Merge from `main` with `python3 scripts/check-review.py --merge <preview-url> <task-branch>`. If the candidate changes, rebuild and share the new preview.
 
 ## Architecture
@@ -179,15 +179,16 @@ Every severity-color usage (`accent`, `warn`, `bad`, `hydro`, `fru`) in Phase D 
 
 ## Agent tooling
 
-- Use `tdd-dart` before implementing a Dart feature or bug fix. The workflow lives in `agent-config/skills/tdd-dart/SKILL.md` and covers core, CLI, and Flutter changes.
-- Run the read-only `dart-quality-reviewer` before merging any branch into main. Its shared checklist lives in `agent-config/dart-review.md`. Give delegated reviewers the applicable `AGENTS.md` and a clear scope.
+- Read and follow `agent-config/skills/tdd-dart/SKILL.md` before implementing a Dart feature or bug fix. It covers core, CLI, and Flutter changes.
+- Before merging into `main`, complete the read-only checklist in `agent-config/dart-review.md`. Use `dart-quality-reviewer` when available or apply the checklist directly and record its verdict. Give delegated reviewers the applicable `AGENTS.md` and a clear scope.
 - Store shared implementation plans in `docs/superpowers/plans/` and design specs in `docs/superpowers/specs/`. Use the relevant Superpowers workflow when available. For execution, verify the plan against the checkout, implement one approved step at a time, and review the result against the spec.
-- Use Context7 for dependency documentation when configured, especially before relying on unfamiliar or version-sensitive APIs.
-- Agent hooks inspect commands and edits, format touched Dart files, and surface analyzer findings. Before an agent commits, the hooks check workspace analysis and run the core, CLI, and app test suites.
+- Use Context7 when configured or read the dependency’s official documentation before relying on unfamiliar or version-sensitive APIs.
+- Use the local Bonk preview and Chrome DevTools to diagnose browser-only layout, interaction, startup, or performance issues. Open Chrome directly or use a configured browser integration. Check the actual viewport when testing a breakpoint. Routine web verification uses `scripts/smoke-web.mjs` through the preview workflow.
+- In configured clients, agent hooks can inspect commands and edits, format touched Dart files, surface analyzer findings, and call the shared workspace verifier before a commit.
 
 ## Testing
 
-- Follow red, green, refactor for features and bug fixes. Run `dart test` in core and CLI, `flutter test` in the app, and `dart analyze` from the root before committing.
+- Follow red, green, refactor for features and bug fixes. Run `bash scripts/verify.sh` from the repository root before committing. It runs workspace analysis and the core, CLI, and app test suites.
 - Test output must be pristine. If a test intentionally triggers an error, capture and assert on the expected output.
 - Exercise observable behavior with real implementations or fakes. Keep end-to-end tests free of mocks. Target at least 80% line coverage for domain logic and state managers.
 

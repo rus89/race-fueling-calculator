@@ -21,6 +21,11 @@ jobs:
       - name: Test the local review and merge commands
         run: python3 scripts/test-review.py
 
+      - name: Test the shared verification command and agent hook
+        run: |
+          node --version
+          python3 scripts/test-verify.py
+
       - name: Set up Flutter 3.41.3
         env:
           FLUTTER_VERSION: '3.41.3'
